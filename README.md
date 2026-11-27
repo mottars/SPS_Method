@@ -1,0 +1,61 @@
+# SPS Method — Successive Pareto Simulation
+
+Estimativa de probabilidade de falha por **Successive Pareto Simulation (SPS)**, gradiente da Pf por
+**primeiro cruzamento** e **RBDO desacoplado** com camadas de Pareto fixas.
+
+## Método
+
+- **SPS**: uma única amostra (sem reamostragem). A cada iteração extrai-se a frente de Pareto dos piores
+  casos (capacidades mínimas, solicitações máximas) e avalia-se g só nesses pontos. Ponto seguro remove a si
+  e aos pontos que domina; ponto em falha remove só a si. `pf = nf / N`.
+  Sob monotonicidade de g nas variáveis, o resultado é idêntico ao Monte Carlo bruto na mesma amostra.
+- **Gradiente**: g' por diferenças finitas em cada ponto avaliado; `dx_j = -g_j / g'_j` é o deslocamento em
+  que o ponto entra ou sai da falha. Formulação original: `dPf/dx = (1/N)/dx_min` (`k=1, side='forward'`).
+  Padrão: k-ésimo cruzamento em janela bilateral, `(k-1)/(c·N·dx_(k))`, sem viés e com CoV ≈ 1/sqrt(k-2).
+- **RBDO desacoplado**: SPS no projeto atual → camadas fixas E com g e g' por ponto → otimização (SLP) usando
+  só E, com `g_j + g'_j·Δd` → novo SPS. Região de confiança, SPS truncado para projetos claramente inviáveis e
+  rejeição de passo.
+
+## Arquivos
+
+| Arquivo | Conteúdo |
+|---|---|
+| `sps_rbdo.py` | biblioteca: `sps`, `sps_core`, `crossing_gradient`, `RandomVariable`, `Constraint`, `SPSRBDO` |
+| `validacao_sps.py` | validação: R–S analítico e benchmark de 3 restrições (σ = 0,3, β_t = 3) |
+| `validacao_saida.txt` | saída da validação |
+
+## Uso
+
+```python
+import scipy.stats as st
+from sps_rbdo import sps, RandomVariable, Constraint, SPSRBDO
+
+r = sps(lambda X: X[:, 0] - X[:, 1], 100_000,
+        [(st.norm(7.24, 1), 'capacity'), (st.norm(3, 1), 'load')], seed=1)
+print(r.pf, r.grad)
+
+rvs = [RandomVariable('normal', std=0.3, mean_dv=0), RandomVariable('normal', std=0.3, mean_dv=1)]
+cons = [Constraint(lambda X, d: X[:, 0]**2 * X[:, 1] / 20 - 1, beta_t=3.0)]
+res = SPSRBDO(lambda d: d.sum(), rvs, cons, bounds=[(0, 10)] * 2).run([5.0, 5.0])
+print(res.summary())
+```
+
+## Resultados da validação
+
+| Teste | Referência | SPS |
+|---|---|---|
+| nf na mesma amostra (N = 10⁵ e 10⁶) | MC bruto | idêntico, ~600× menos chamadas de g |
+| dPf/dμ, R–S, β = 3, N = 10⁵ | analítico | média 0,99, CoV 0,23 (k=1: média 12×) |
+| RBDO R–S | μR* = 7,2426 | 7,21–7,29 |
+| Benchmark 3 restrições | MC exato f* = 6,7306 | 6,7294 ± 0,0081, ~7.200 chamadas |
+
+## Limitação
+
+O SPS exige g monotônica nas variáveis aleatórias na região da amostra. Na variante σ = 0,6 do benchmark,
+g2 não é monotônica na cauda e o SPS perde 0,6% (N = 10⁵) a 15% (N = 10⁶) das falhas. O atributo
+`mono_violations` sinaliza pontos seguros avaliados com derivada contrária ao papel assumido.
+
+```bash
+pip install -r requirements.txt
+python validacao_sps.py
+```

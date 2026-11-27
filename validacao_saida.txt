@@ -1,0 +1,78 @@
+==============================================================================
+1) EXATIDÃO DO SPS: nf_SPS deve ser igual a nf_MC na MESMA amostra
+==============================================================================
+                caso         N  nf_SPS   nf_MC  igual  chamadas  N/chamadas   tempo
+        R-S (beta=3)    100000     137     137   True       183         546   0.06s
+        R-S (beta=3)   1000000    1330    1330   True      1467         682   0.59s
+  bench g1 (sig=0.3)    100000     137     137   True       177         565   0.03s
+  bench g1 (sig=0.3)   1000000    1373    1373   True      1504         665   0.44s
+  bench g2 (sig=0.3)    100000     134     134   True       173         578   0.03s
+  bench g2 (sig=0.3)   1000000    1311    1311   True      1420         704   0.34s
+  bench g3 (sig=0.3)    100000       0       0   True         9       11111   0.03s
+  bench g3 (sig=0.3)   1000000       0       0   True        10      100000   0.43s
+
+==============================================================================
+2) GRADIENTE dPf/dmu (R-S, beta = 3) x analítico, 300 repetições
+==============================================================================
+analítico: dPf/dmuR = -3.13379e-03,  dPf/dmuS = 3.13379e-03
+
+N = 10000 (nf médio ≈ 13);  razão estimado/exato de dPf/dmuS
+               estimador    média  mediana     CoV     P5     P95
+   original: k=1 forward   14.961    1.497   7.989   0.35   16.86
+                k=1 both    8.865    1.395   6.746   0.28   17.65
+               k=10 both    0.999    0.935   0.351   0.58    1.64
+    k=auto both (padrão)    0.997    0.915   0.404   0.52    1.78
+
+N = 100000 (nf médio ≈ 135);  razão estimado/exato de dPf/dmuS
+               estimador    média  mediana     CoV     P5     P95
+   original: k=1 forward   12.438    1.473   8.014   0.32   30.87
+                k=1 both   14.846    1.527   7.472   0.29   30.96
+               k=10 both    0.990    0.935   0.334   0.59    1.53
+    k=auto both (padrão)    0.986    0.949   0.229   0.68    1.41
+
+==============================================================================
+3) RBDO R-S: min muR  s.a.  beta >= 3;  R ~ N(muR, 1), S ~ N(3, 1)
+==============================================================================
+analítico: muR* = 7.2426
+ semente     muR*     erro  beta_SPS  ciclos  chamadas
+       0   7.2582  +0.0156    3.0000       6      1374
+       1   7.2414  -0.0013    3.0000       6      1074
+       2   7.2299  -0.0127    3.0022       6      1058
+       3   7.2079  -0.0347    3.0000       6      1162
+       4   7.2931  +0.0504    3.0000       6      1170
+
+==============================================================================
+4) RBDO BENCHMARK: min d1+d2, 3 restrições, X_i ~ N(d_i, 0.3), beta_t = 3, d0 = (5,5)
+==============================================================================
+beta verificado com MC independente (N = 4e6)
+                    método                 d*       f*         beta1         beta2 chamadas de g
+   FORM (RIA, reproduzido) (3.4391, 3.2866)   6.7257   2.968±0.004   3.054±0.004 -
+          MC exato (N=4e6) (3.4541, 3.2765)   6.7306   2.999±0.004   3.004±0.004 8000000 por avaliação
+  SPS-RBDO N=1e5 semente 0 (3.4437, 3.2869)   6.7306   2.982±0.004   3.049±0.004 8336 (7 ciclos)
+  SPS-RBDO N=1e5 semente 1 (3.4623, 3.2817)   6.7440   3.030±0.004   3.011±0.004 8211 (6 ciclos)
+  SPS-RBDO N=1e5 semente 2 (3.4448, 3.2779)   6.7227   2.973±0.004   3.019±0.004 9586 (9 ciclos)
+
+SPS-RBDO, 10 sementes (N = 1e5, k auto):  d* = (3.4532 ± 0.0073, 3.2762 ± 0.0067)   f* = 6.7294 ± 0.0081
+   chamadas de g: média 7161 (mín 4866, máx 9586);  convergiu: 10/10;  nf_SPS = nf_MC no ótimo: 10/10
+            SPS-RBDO N=1e6 (3.4497, 3.2763)   6.7260   2.986±0.004   3.009±0.004 47298 (6 ciclos)
+
+Variações (10 sementes, N = 1e5):
+                      configuração  f* médio      dp  convergiu  ciclos  chamadas
+        k auto, both, inner linear    6.7294  0.0081      10/10     6.6      7161
+              original k=1 forward    6.7293  0.0080      10/10     8.7      8878
+               k auto, inner exact    6.7291  0.0084      10/10     6.1    148766
+sem limite de validade (cross_frac=None)    6.7293  0.0081      10/10    10.2     11829
+
+4b) Só g1 (uma restrição ativa: ótimo em fronteira curva, não em vértice)
+          MC exato (N=2e6) (4.0485, 2.3802)   6.4287
+  SPS-RBDO N=1e5 semente 0 (4.0988, 2.3290)   6.4278   14446 chamadas (24 ciclos, convergiu = True)
+  SPS-RBDO N=1e5 semente 1 (4.1165, 2.3277)   6.4442   13620 chamadas (22 ciclos, convergiu = True)
+  SPS-RBDO N=1e5 semente 2 (4.1321, 2.3005)   6.4326   15547 chamadas (27 ciclos, convergiu = True)
+
+==============================================================================
+5) LIMITE: variante sigma = 0.6, beta_t = 2 (Yi et al. 2008), ótimo FORM (3.609, 3.659)
+==============================================================================
+g2, N =  100000: nf_SPS = 1881  nf_MC = 1892  falhas perdidas = 11 (0.6%);  diagnóstico (pontos seguros com dg/dX1 > 0): 5
+g2, N = 1000000: nf_SPS = 15332  nf_MC = 18067  falhas perdidas = 2735 (15.1%);  diagnóstico (pontos seguros com dg/dX1 > 0): 5
+
+tempo total: 87 s
