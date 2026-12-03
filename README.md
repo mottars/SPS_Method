@@ -23,6 +23,9 @@ Estimativa de probabilidade de falha por **Successive Pareto Simulation (SPS)**,
 | `sps_rbdo.py` | biblioteca: `sps`, `sps_core`, `crossing_gradient`, `RandomVariable`, `Constraint`, `SPSRBDO` |
 | `validacao_sps.py` | validação: R–S analítico e benchmark de 3 restrições (σ = 0,3, β_t = 3) |
 | `validacao_saida.txt` | saída da validação |
+| `main_sps.py` | teste do SPS puro contra Monte Carlo bruto na mesma amostra |
+| `rbdo_simulacao.py` | RBDO por simulação com amostra fixa: SAA + função escore e buffered failure probability |
+| `comparacao_rbdo.py` / `comparacao_saida.txt` | comparação dos três métodos com mesmo N e mesma amostra |
 
 ## Uso
 
@@ -48,6 +51,16 @@ print(res.summary())
 | dPf/dμ, R–S, β = 3, N = 10⁵ | analítico | média 0,99, CoV 0,23 (k=1: média 12×) |
 | RBDO R–S | μR* = 7,2426 | 7,21–7,29 |
 | Benchmark 3 restrições | MC exato f* = 6,7306 | 6,7294 ± 0,0081, ~7.200 chamadas |
+
+## Comparação com outros RBDO por simulação (N = 10⁵, 5 sementes)
+
+| Benchmark de 3 restrições | f* | β1 / β2 reais | chamadas de g |
+|---|---|---|---|
+| SPS-RBDO | 6,7271 ± 0,0094 | 2,99 / 3,01 | 7.905 |
+| SAA + função escore | 6,7276 ± 0,0097 | 2,99 / 3,01 | 2.580.000 |
+| buffered Pf | 6,8797 ± 0,0131 | 3,27 / 3,29 | 1.504.050 |
+
+Referência: MC exato f* = 6,7306. SPS e SAA-escore chegam ao mesmo ótimo amostral; o SPS usa ~330× menos chamadas.
 
 ## Limitação
 

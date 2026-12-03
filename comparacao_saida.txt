@@ -1,0 +1,29 @@
+====================================================================================
+1) GRADIENTE dPf/dmuS em R - S (beta = 3), 300 repetições: razão estimado/exato
+====================================================================================
+N =  10000      cruzamento (SPS): média 0.997  CoV 0.404  chamadas de g ≈ 98
+N =  10000    função escore (MC): média 0.979  CoV 0.279  chamadas de g ≈ 10.000
+N = 100000      cruzamento (SPS): média 0.986  CoV 0.229  chamadas de g ≈ 549
+N = 100000    função escore (MC): média 0.989  CoV 0.088  chamadas de g ≈ 100.000
+
+====================================================================================
+2) RBDO R - S: min muR  s.a. confiabilidade >= alvo (beta_t = 3)
+====================================================================================
+                        método    muR* (média ± dp)  analítico  ciclos  chamadas de g
+      SPS-RBDO (camadas fixas)      7.2461 ± 0.0286     7.2426     6.0          1.168
+           SAA + função escore      7.2459 ± 0.0287     7.2426    13.8      1.380.000
+  buffered Pf (bPf <= Pf_alvo)      7.6529 ± 0.0436     7.6430     4.0        400.540
+   (buffered: bPf <= Phi(-3) equivale a beta real = 3.2831; é mais conservador por construção)
+
+====================================================================================
+3) RBDO benchmark de 3 restrições: min d1 + d2, X_i ~ N(d_i, 0.3), beta_t = 3, d0 = (5, 5)
+====================================================================================
+Referência: ótimo por MC exato (N = 4e6) f* = 6.7306;  FORM/PMA+ f* = 6.7257
+
+                        método    f* (média ± dp)  beta1 real  beta2 real  convergiu  ciclos  chamadas de g   tempo
+      SPS-RBDO (camadas fixas)    6.7271 ± 0.0094       2.987       3.013       5/5     7.0          7.905    1.0s
+           SAA + função escore    6.7276 ± 0.0097       2.988       3.013       5/5     8.6      2.580.000    0.2s
+  buffered Pf (bPf <= Pf_alvo)    6.8797 ± 0.0131       3.270       3.293       5/5     5.0      1.504.050    0.1s
+   (buffered: beta real esperado ≈ 3.28 em cada restrição ativa, por construção)
+
+tempo total: 25 s
