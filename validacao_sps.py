@@ -73,7 +73,7 @@ def main():
     t0 = time.time()
 
     # ---------------------------------------------------------------------------------
-    print(LINE + "\n1) EXATIDÃO DO SPS: nf_SPS deve ser igual a nf_MC na MESMA amostra\n" + LINE)
+    print("\n1) EXATIDÃO DO SPS: nf_SPS deve ser igual a nf_MC\n")
     muS, sR, sS = 3.0, 1.0, 1.0
     sc = np.sqrt(sR ** 2 + sS ** 2)
     muR = muS + 3.0 * sc                                          # beta = 3
@@ -84,18 +84,18 @@ def main():
                          ("g3", G3, ("load", "load"))):
         casos.append((f"bench {nm} (sig=0.3)", g,
                       [(st.norm(dB[0], 0.3), roles[0]), (st.norm(dB[1], 0.3), roles[1])]))
-    print(f"{'caso':>20} {'N':>9} {'nf_SPS':>7} {'nf_MC':>7} {'igual':>6} {'chamadas':>9} {'N/chamadas':>11} {'tempo':>7}")
+    print(f"{'caso':>20} {'nf_SPS':>7} {'nf_MC':>7} {'igual':>6} {'chamadas':>9} {'N':>11} {'tempo':>7}")
     for nm, g, rv in casos:
         for N in (10 ** 5, 10 ** 6):
             t = time.time()
             r = sps(g, N, rv, seed=7, gradient=False)
             dt = time.time() - t
             nf_mc = int(np.sum(g(r.X) <= 0))
-            print(f"{nm:>20} {N:>9} {r.nf:>7} {nf_mc:>7} {str(r.nf == nf_mc):>6} {r.n_calls:>9} "
-                  f"{N / r.n_calls:>11.0f} {dt:>6.2f}s")
+            print(f"{nm:>20} {r.nf:>7} {nf_mc:>7} {str(r.nf == nf_mc):>6} {r.n_calls:>9} "
+                  f"{N:>11.0f} {dt:>6.2f}s")
 
     # ---------------------------------------------------------------------------------
-    print("\n" + LINE + "\n2) GRADIENTE dPf/dmu (R-S, beta = 3) x analítico, 300 repetições\n" + LINE)
+    print("\n \n2) GRADIENTE dPf/dmu (R-S, beta = 3) x analítico\n")
     an = np.exp(-4.5) / np.sqrt(2 * np.pi) / sc
     print(f"analítico: dPf/dmuR = {-an:.5e},  dPf/dmuS = {an:.5e}")
     ests = [("original: k=1 forward", 1, "forward"), ("k=1 both", 1, "both"),
@@ -117,7 +117,7 @@ def main():
                   f"{np.percentile(x, 5):6.2f} {np.percentile(x, 95):7.2f}")
 
     # ---------------------------------------------------------------------------------
-    print("\n" + LINE + "\n3) RBDO R-S: min muR  s.a.  beta >= 3;  R ~ N(muR, 1), S ~ N(3, 1)\n" + LINE)
+    print("\n \n3) RBDO R-S: min muR  s.a.  beta >= 3;  R ~ N(muR, 1), S ~ N(3, 1)\n")
     rvs = [RandomVariable("normal", std=sR, mean_dv=0), RandomVariable("normal", mean=muS, std=sS)]
     con = [Constraint(lambda X, d: X[:, 0] - X[:, 1], beta_t=3.0)]
     print(f"analítico: muR* = {muR:.4f}")
@@ -128,7 +128,7 @@ def main():
         print(f"{seed:>8} {rr.d[0]:8.4f} {rr.d[0] - muR:+8.4f} {rr.beta[0]:9.4f} {rr.cycles:>7} {int(rr.n_calls.sum()):>9}")
 
     # ---------------------------------------------------------------------------------
-    print("\n" + LINE + "\n4) RBDO BENCHMARK: min d1+d2, 3 restrições, X_i ~ N(d_i, 0.3), beta_t = 3, d0 = (5,5)\n" + LINE)
+    print("\n \n4) RBDO BENCHMARK: min d1+d2, 3 restrições, X_i ~ N(d_i, 0.3), beta_t = 3, d0 = (5,5)\n")
     d_form = form_rbdo(0.3, 3.0)
     Uref = np.random.default_rng(12345).standard_normal((4_000_000, 2))
     Uind = np.random.default_rng(999).standard_normal((4_000_000, 2))

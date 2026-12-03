@@ -206,7 +206,7 @@ class SPSResult:
 
 def sps_core(Z, directions, g_at: Callable, fail: Optional[Callable] = None,
              max_fail: Optional[int] = None) -> SPSResult:
-    """Núcleo do SPS (descascamento de camadas de Pareto, amostra única, sem reamostragem).
+    """Núcleo do SPS (filtro de camadas de Pareto).
 
     Z          : (N, n) amostra em qualquer sistema monotônico crescente com x
                  (espaço U padrão ou o próprio X).
@@ -341,7 +341,7 @@ def sps(g: Callable, N: int, rand_vars, fail_fun: Optional[Callable] = None, see
     N         : tamanho da amostra.
     rand_vars : lista de (distribuição scipy.stats congelada, papel),
                 papel em {'capacity', 'load', None} ou +1/-1/0.
-    fail_fun  : critério de falha (padrão g <= 0). O gradiente supõe a fronteira em g = 0.
+    fail_fun  : critério de falha (g <= 0). O gradiente supõe a fronteira em g = 0.
     gradient  : calcula dPf/dμ_i = derivada em relação à locação de cada variável
                 (translação da coluna i da amostra inteira).
     k, side   : estimador de cruzamento; k=1 e side='forward' é a fórmula original.
