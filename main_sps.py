@@ -6,6 +6,8 @@ nf, Pf, beta, número de chamadas de g e tempo. Sob monotonicidade, nf deve ser 
 
 criado por: RSM
 
+Uso:  python main_sps.py            (N = 1e5)
+      python main_sps.py 1000000    (outro N)
 """
 import sys
 import time
@@ -81,7 +83,8 @@ def run_case(name, g, rand_vars, pf_exact, N, seed=1):
     print(f"  SPS : nf = {r.nf:6d}  pf = {r.pf:.4e}  beta = {r.beta:.4f}  CoV = {r.cov:.3f}")
     print(f"        camadas = {r.n_layers}, chamadas de g = {r.n_calls} "
           f"({N / r.n_calls:.0f}x menos que MC), tempo = {t_sps:.2f} s")
-    print(f"  MC  : N = {N}  (t = {t_mc*1000} ms)")
+    print(f"  MC  : nf = {nf_mc:6d}  (mesma amostra, {N} chamadas)  -> {ok}")
+    print(f"        tempo = {t_mc*1000:.2f} ms")
     if pf_exact is not None:
         print(f"  exato: pf = {pf_exact:.4e}  beta = {-special.ndtri(pf_exact):.4f}")
     return r.nf == nf_mc
@@ -100,10 +103,8 @@ def show_layers(N=10_000):
 
 
 if __name__ == "__main__":
-    
-    N = 10**5
+    N = int(float(sys.argv[1])) if len(sys.argv) > 1 else 100_000
     print(f"SPS x Monte Carlo bruto na mesma amostra, N = {N}")
-    
     results = [run_case(*case, N=N) for case in CASES]
     show_layers()
     print(f"\n{sum(results)}/{len(results)} casos com nf idêntico ao Monte Carlo.")
