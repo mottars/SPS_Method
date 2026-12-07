@@ -9,6 +9,12 @@ Estimativa de probabilidade de falha por **Successive Pareto Simulation (SPS)**,
   casos (capacidades mínimas, solicitações máximas) e avalia-se g só nesses pontos. Ponto seguro remove a si
   e aos pontos que domina; ponto em falha remove só a si. `pf = nf / N`.
   Sob monotonicidade de g nas variáveis, o resultado é idêntico ao Monte Carlo bruto na mesma amostra.
+- **Direção 0 (variável de papel desconhecido)**: com papel `0` (ou `'auto'`) a variável não precisa ser
+  classificada. Extrai-se a frente de Pareto da amostra desconsiderando essas variáveis (esses pontos estão na
+  1ª frente para qualquer sinal delas) e calcula-se dg/dx nesses pontos (1 chamada por ponto e variável). Se
+  todas as derivadas têm o mesmo sinal, adota-se esse papel; se os sinais são mistos, roda-se o SPS com os dois
+  papéis na mesma amostra, com g em cache, e a falha é a união. `None`/`'none'` continua significando variável
+  ignorada. No `sps_core`, a direção 0 só é ativada quando se passa `dgdz`; sem ele, nada muda.
 - **Gradiente**: g' por diferenças finitas em cada ponto avaliado; `dx_j = -g_j / g'_j` é o deslocamento em
   que o ponto entra ou sai da falha. Formulação original: `dPf/dx = (1/N)/dx_min` (`k=1, side='forward'`).
   Padrão: k-ésimo cruzamento em janela bilateral, `(k-1)/(c·N·dx_(k))`, sem viés e com CoV ≈ 1/sqrt(k-2).
@@ -74,17 +80,19 @@ modelo da flecha e da fissuração) foram adotadas.
 
 | Verificação | β MC (referência) | β FORM | β SPS | nf SPS = nf MC* | avaliações da SPS |
 |---|---|---|---|---|---|
-| Flexão da viga (ELU) | 3,322 | 3,356 | 3,320 | 450 = 450 | 1.355 (0,14%) |
-| Cortante da viga (ELU) | 4,252 | 4,305 | 4,288 | 9 = 9 | 573 (0,06%) |
-| Flexo-compressão do pilar (ELU) | 3,807 | 3,885 | 3,906 | 47 = 47 | 12.323 (1,23%) |
-| **Sistema ELU** | **3,280** | **3,321** | **3,291** | **499 = 499** | **14.251 (1,43%)** |
-| Flecha L/250 (ELS) | 1,382 | 1,427 | 1,381 | 8.362 = 8.362 | 13.117 (13,1%) |
-| Abertura de fissuras 0,3 mm (ELS) | 1,714 | 1,649 | 1,707 | 4.390 = 4.390 | 4.953 (5,0%) |
-| **Sistema ELS** | **1,189** | **1,188** | **1,187** | **11.765 = 11.765** | **18.070 (18,1%)** |
+| Flexão da viga (ELU) | 3,322 | 3,356 | 3,322 | 447 = 447 | 1.332 (0,13%) |
+| Cortante da viga (ELU) | 4,265 | 4,367 | 4,417 | 5 = 5 | 538 (0,05%) |
+| Flexo-compressão do pilar (ELU) | 3,834 | 3,873 | 3,970 | 36 = 36 | 12.215 (1,22%) |
+| **Sistema ELU** | **3,285** | **3,321** | **3,300** | **483 = 483** | **14.085 (1,41%)** |
+| Flecha L/250 (ELS) | 1,378 | 1,423 | 1,377 | 8.419 = 8.419 | 13.056 (13,1%) |
+| Abertura de fissuras 0,3 mm (ELS) | 1,710 | 1,664 | 1,706 | 4.401 = 4.401 | 4.952 (5,0%) |
+| **Sistema ELS** | **1,189** | **1,195** | **1,187** | **11.763 = 11.763** | **18.008 (18,0%)** |
 
-MC de referência: amostra independente com N = 10⁷ (ELU) e 10⁶ (ELS). SPS: N = 10⁶ (ELU) e 10⁵ (ELS); nf MC* é o MC
-bruto na mesma amostra da SPS. A diferença entre β SPS e β MC é o erro amostral de N (no pilar, 47 falhas, CoV de 15%
-na Pf). FORM do sistema: 1 − Φm(β; ρ), ρij = αi·αj.
+Variáveis que Santiago, Kroetz e Beck (2019) modelam como normais (fc, fy, G e erros de modelo da resistência) usam
+aqui a lognormal com a mesma média e o mesmo CoV, para não haver valores negativos. MC de referência: amostra
+independente com N = 10⁶ (ELU) e 10⁵ (ELS), o padrão atual; para tabelas de artigo, use 10⁷. SPS: N = 10⁶ (ELU) e
+10⁵ (ELS); nf MC* é o MC bruto na mesma amostra da SPS. A diferença entre β SPS e β MC é o erro amostral (no pilar,
+36 falhas, CoV de 17% na Pf). FORM do sistema: 1 − Φm(β; ρ), ρij = αi·αj.
 
 - **Coordenadas da SPS.** As cargas G e Q entram em g só pela carga total (viga) ou pela força normal P (pilar).
   Essas combinações lineares baratas viram uma coordenada; o modelo de resistência nunca é agregado.
@@ -92,20 +100,24 @@ na Pf). FORM do sistema: 1 − Φm(β; ρ), ρij = αi·αj.
   mesma amostra. O resultado é o do MC, sem a aproximação pela normal multivariada do FORM.
 - **Pilar não monotônico.** Abaixo do ponto de balanceamento a força normal aumenta o momento resistente (carga
   permanente favorável, a razão da combinação com γg = 1,0 da NBR 6118); acima dele, diminui. No MC de referência,
-  76% das falhas estão no ramo em que P é favorável e 24% no outro. Com h(P) = θRp·MR(P) − θE·e·P unimodal e
+  90% das falhas estão no ramo em que P é favorável e 10% no outro (com variáveis normais e N = 10⁷: 76% e 24%). Com h(P) = θRp·MR(P) − θE·e·P unimodal e
   P* = argmax h, `g = min(g↑, g↓)`, com `g↑ = h(min(P, P*)) − θE·W·Mwk` (P favorável) e
   `g↓ = h(max(P, P*)) − θE·W·Mwk` (P desfavorável). Cada envoltória é monotônica, e a falha é um sistema em série de
   duas funções monotônicas, análogo às duas combinações da norma. A SPS de cada uma dá a igualdade ao MC por
   construção, com o dobro de avaliações.
+- **Direção 0 em P.** Sem decompor g, com P de papel 0: na frente sem P (2.152 pontos), dg/dP foi positiva em
+  1.469 e negativa em 683, então P é ambígua e o SPS roda com P favorável e desfavorável (g em cache). Resultado:
+  36 = 36 falhas com 12.121 chamadas, o mesmo custo da decomposição, sem precisar escrever g↑ e g↓.
 - **Sem a decomposição**, tratando P como solicitação ou com os papéis do gradiente na mediana, o diagnóstico de
-  monotonicidade sinalizou 3.290 e 1.236 pontos seguros avaliados com dg/dP contrário ao papel. Nesta amostra
+  monotonicidade sinalizou 3.354 e 951 pontos seguros avaliados com dg/dP contrário ao papel. Nesta amostra
   nenhuma falha foi perdida, porque a falha é governada pelo vento e nenhum ponto seguro dominou um ponto em falha;
   sem a decomposição, porém, não há garantia.
-- **FORM no pilar.** Com um único ponto de projeto, no ramo em que P é favorável, a Pf do FORM ficou 27% abaixo da
-  do MC, compatível com as falhas do outro ramo.
+- **FORM no pilar.** Com um único ponto de projeto, no ramo em que P é favorável, a Pf do FORM ficou 15% abaixo da
+  do MC (27% com variáveis normais e N = 10⁷), compatível com as falhas do outro ramo.
 
 ```bash
-python main_concreto_armado.py             # N = 1e6 e MC de referência 1e7 (cerca de 12 min)
+python main_concreto_armado.py             # N = 1e6 e MC de referência 1e6 (cerca de 18 min)
+python main_concreto_armado.py 1e6 1e7     # MC de referência 1e7, para tabelas
 python main_concreto_armado.py 1e5 1e6     # teste rápido
 ```
 
@@ -115,7 +127,8 @@ O SPS exige g monotônica nas variáveis aleatórias na região da amostra. Na v
 g2 não é monotônica na cauda e o SPS perde 0,6% (N = 10⁵) a 15% (N = 10⁶) das falhas. O atributo
 `mono_violations` sinaliza pontos seguros avaliados com derivada contrária ao papel assumido. Quando g é unimodal
 numa coordenada, como no pilar do caso de concreto armado, a decomposição em envoltórias monotônicas
-(`g = min(g↑, g↓)`) restabelece a igualdade ao MC.
+(`g = min(g↑, g↓)`) restabelece a igualdade ao MC. Sem decompor g, a direção 0 detecta o papel ambíguo e roda o
+SPS com os dois sinais, com o mesmo custo.
 
 ```bash
 pip install -r requirements.txt

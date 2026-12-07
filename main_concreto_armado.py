@@ -87,18 +87,20 @@ AS_P_TXT = "4φ20 + 2φ16"
 NGK, NQK, EG, MWK = 800.0, 300.0, 0.03, 100.0          # kN, kN, m (= e1,min), kN·m
 
 # Variáveis aleatórias: (símbolo, distribuição, descrição). Estatísticas de cargas, materiais e
-# erros de modelo de Santiago, Kroetz e Beck (2019), calibração das normas brasileiras.
+# erros de modelo de Santiago, Kroetz e Beck (2019), calibração das normas brasileiras. Médias e CoV
+# de SKB; as variáveis que SKB modela como normais usam aqui a lognormal de mesmos momentos (sem
+# valores negativos de resistência, carga permanente ou erro de modelo).
 SKB = "(Santiago, Kroetz e Beck, 2019)"
 VARS = [
-    ("fc", st.norm(1.22 * FCK, 0.15 * 1.22 * FCK), f"MPa, normal; média 1,22·fck, CoV 0,15 (C30) {SKB}"),
-    ("fy", st.norm(1.22 * FYK, 0.04 * 1.22 * FYK), f"MPa, normal; média 1,22·fyk, CoV 0,04 (CA-50) {SKB}"),
-    ("G", st.norm(1.06, 0.12 * 1.06), f"x valor nominal, normal; média 1,06, CoV 0,12 {SKB}"),
+    ("fc", lognormal(1.22 * FCK, 0.15 * 1.22 * FCK), f"MPa, lognormal; média 1,22·fck, CoV 0,15 (C30) {SKB}"),
+    ("fy", lognormal(1.22 * FYK, 0.04 * 1.22 * FYK), f"MPa, lognormal; média 1,22·fyk, CoV 0,04 (CA-50) {SKB}"),
+    ("G", lognormal(1.06, 0.12 * 1.06), f"x valor nominal, lognormal; média 1,06, CoV 0,12 {SKB}"),
     ("Q50", gumbel(1.00, 0.40), f"x nominal, Gumbel; máximo em 50 anos, média 1,00, CoV 0,40 {SKB}"),
     ("Qapt", gamma(0.25, 0.55), f"x nominal, gama; ponto arbitrário no tempo, média 0,25, CoV 0,55 {SKB}"),
     ("W50", gumbel(0.90, 0.90 * 0.34), f"x nominal, Gumbel; máximo em 50 anos, média 0,90, CoV 0,34 {SKB}"),
-    ("θRm", st.norm(1.02, 0.06 * 1.02), f"erro de modelo da resistência à flexão, normal, média 1,02, CoV 0,06 {SKB}"),
-    ("θRv", st.norm(1.075, 0.10 * 1.075), f"erro de modelo da resistência ao cortante, normal, média 1,075, CoV 0,10 {SKB}"),
-    ("θRp", st.norm(1.02, 0.06 * 1.02), "erro de modelo da flexo-compressão, normal, média 1,02, CoV 0,06 (adotado igual ao da flexão)"),
+    ("θRm", lognormal(1.02, 0.06 * 1.02), f"erro de modelo da resistência à flexão, lognormal, média 1,02, CoV 0,06 {SKB}"),
+    ("θRv", lognormal(1.075, 0.10 * 1.075), f"erro de modelo da resistência ao cortante, lognormal, média 1,075, CoV 0,10 {SKB}"),
+    ("θRp", lognormal(1.02, 0.06 * 1.02), "erro de modelo da flexo-compressão, lognormal, média 1,02, CoV 0,06 (adotado igual ao da flexão)"),
     ("θE", lognormal(1.0, 0.10), f"erro de modelo dos esforços solicitantes (ELU), lognormal, média 1,00, CoV 0,10 {SKB}"),
     ("αf", lognormal(1.32, 0.264), "coeficiente de fluência da NBR 6118 (Δξ = 1,32), lognormal, CoV 0,20 (adotado)"),
     ("θδ", lognormal(1.0, 0.10), "erro de modelo da flecha (Branson), lognormal, CoV 0,10 (adotado)"),
@@ -454,6 +456,28 @@ def roles_at_median(g, coords, X):
     return roles
 
 
+def dgdz_coords(g, coords, X):
+    """dg/dz por diferença finita nas coordenadas da SPS (para a direção 0 do sps_core).
+    P = G·Ngk + Qapt·Nqk e as cargas totais são perturbadas por G; as demais, diretamente."""
+    def dgdz(idx, cols, g0):
+        Xi = X[idx]
+        D = np.empty((idx.size, len(cols)))
+        for c, j in enumerate(cols):
+            (name, f), _ = coords[j]
+            z0 = f(Xi)
+            dz = 1e-4 * np.maximum(np.abs(z0), 1e-9)
+            Xp = Xi.copy()
+            if name == "P":
+                Xp[:, IX["G"]] += dz / NGK
+            elif "G·gk" in name:
+                Xp[:, IX["G"]] += dz / GK / (Xi[:, IX["θE"]] if name.startswith("θE") else 1.0)
+            else:
+                Xp[:, IX[name]] += dz
+            D[:, c] = (g(Xp) - g0) / dz
+        return D
+    return dgdz
+
+
 def violations_in_P(g, X, idx, fail, role):
     """Diagnóstico: pontos SEGUROS avaliados com dg/dP de sinal contrário ao papel de P."""
     safe = idx[~fail]
@@ -628,8 +652,17 @@ if __name__ == "__main__":
         r = sps_core(Z, roles, lambda idx: g_pilar(Xe[idx]))
         nv, ns = violations_in_P(g_pilar, Xe, r.idx, r.fail, roles[jP])
         print(f"{nm:<58} {r.nf:>5} {nf_true - r.nf:>9} {r.n_calls:>9} {f'{nv}/{ns}':>12}")
+    roles0 = list(roles_phys)
+    roles0[jP] = 0                                      # direção 0: sinal de P detectado na 1ª frente
+    r0 = sps_core(Z, roles0, lambda idx: g_pilar(Xe[idx]), dgdz=dgdz_coords(g_pilar, base, Xe))
+    a0 = r0.auto_dirs[0]
+    sinal = "ambígua: 2 rodadas" if a0["ambiguous"] else f"sinal {a0['sign']:+d}"
+    nm = f"SPS em g com P de direção 0 ({sinal}; {a0['n_pos']}+/{a0['n_neg']}- em {a0['n_points']})"
+    print(f"{nm:<58} {r0.nf:>5} {nf_true - r0.nf:>9} {r0.n_calls:>9} {'-':>12}")
     print(f"{'SPS com a decomposição g↑ ∪ g↓':<58} {int(sps_mask[i_p].sum()):>5} "
           f"{nf_true - int(sps_mask[i_p].sum()):>9} {sps_calls[i_p]:>9} {'-':>12}")
+    print("direção 0: frente de Pareto sem P, dg/dP nesses pontos; sinais iguais -> esse sinal, mistos -> rodadas"
+          " com P = +1 e −1 (g em cache) e união das falhas. Chamadas incluem as derivadas.")
     print("diagnóstico: pontos seguros avaliados com dg/dP de sinal contrário ao papel atribuído a P"
           " (1 chamada a mais por ponto).")
     print("Sem a decomposição, a hipótese de monotonicidade é violada (diagnóstico) e a contagem só é exata"

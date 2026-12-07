@@ -64,6 +64,7 @@ pontos seguros dominados (não avaliados) começariam a faltar.
 """
 from __future__ import annotations
 
+import itertools
 import warnings
 from dataclasses import dataclass, field
 from typing import Callable, Optional
@@ -83,7 +84,7 @@ __all__ = [
 _ROLE_MAP = {
     "capacity": 1, "capacidade": 1, "resistance": 1, "resistencia": 1, "resistência": 1,
     "load": -1, "solicitacao": -1, "solicitação": -1, "demand": -1, "carga": -1,
-    "none": 0, "": 0,
+    "none": 0, "": 0, "auto": 0, "?": 0,
 }
 
 
@@ -164,7 +165,7 @@ class SPSResult:
     fail: np.ndarray                # True = falha
     layer: np.ndarray               # camada de Pareto de cada ponto avaliado (1, 2, ...)
     n_calls: int                    # avaliações de g (SPS [+ gradiente, se calculado])
-    directions: np.ndarray          # +1 capacidade, -1 solicitação, 0 ignorada
+    directions: np.ndarray          # +1 capacidade, -1 solicitação, 0 ignorada (após a direção 0)
     history: list = field(default_factory=list)
     grad: Optional[np.ndarray] = None        # dPf/dθ
     grad_info: Optional[list] = None
@@ -172,6 +173,7 @@ class SPSResult:
     grad_rows: Optional[np.ndarray] = None   # linhas de (idx, g) usadas no gradiente
     mono_violations: Optional[np.ndarray] = None  # pontos seguros com dg/dx contrário ao papel
     truncated: bool = False                  # True: parou em max_fail -> pf é limite inferior
+    auto_dirs: Optional[list] = None         # direção 0: sinal adotado e contagem das derivadas por VD0
     X: Optional[np.ndarray] = None
     U: Optional[np.ndarray] = None
 
@@ -196,6 +198,10 @@ class SPSResult:
              f"beta = {self.beta:.4f})\n"
              f"camadas = {self.n_layers}, pontos avaliados = {self.idx.size}, "
              f"chamadas de g = {self.n_calls}")
+        if self.auto_dirs:
+            s += "\ndireção 0: " + "; ".join(
+                f"coluna {a['col']} -> {'ambígua (±1)' if a['ambiguous'] else a['sign']}"
+                f" ({a['n_pos']}+/{a['n_neg']}-/{a['n_zero']}0 em {a['n_points']} pontos)" for a in self.auto_dirs)
         if self.grad is not None:
             s += "\ndPf/dtheta = " + np.array2string(self.grad, precision=4)
         return s
@@ -204,28 +210,12 @@ class SPSResult:
         return "SPSResult(\n  " + self.summary().replace("\n", "\n  ") + "\n)"
 
 
-def sps_core(Z, directions, g_at: Callable, fail: Optional[Callable] = None,
-             max_fail: Optional[int] = None) -> SPSResult:
-    """Núcleo do SPS (filtro de camadas de Pareto).
-
-    Z          : (N, n) amostra em qualquer sistema monotônico crescente com x
-                 (espaço U padrão ou o próprio X).
-    directions : papel de cada coluna (+1 capacidade, -1 solicitação, 0 ignorada).
-    g_at       : g_at(indices) -> g nesses pontos da amostra.
-    fail       : fail(g) -> bool (padrão g <= 0).
-    max_fail   : para ao atingir esse nº de falhas (pf vira limite inferior). Útil no RBDO
-                 para não gastar avaliações em projetos claramente inviáveis.
-    """
-    Z = np.asarray(Z, dtype=float)
-    N = Z.shape[0]
-    dirs = np.array([role_sign(r) for r in directions], dtype=int)
-    if dirs.size != Z.shape[1]:
-        raise ValueError("directions deve ter um papel por coluna de Z")
+def _sps_layers(Z, dirs, g_at, is_fail, max_fail):
+    """Filtro de camadas de Pareto com papéis fixos (+1, -1 ou 0 = coluna ignorada)."""
     act = np.flatnonzero(dirs)
     M = Z[:, act] * dirs[act]                   # minimização: "pior" = menor valor
     order = np.argsort(M.sum(axis=1), kind="stable")
     alive, Ma = order, M[order]
-    is_fail = fail if fail is not None else (lambda gv: gv <= 0.0)
 
     I, G, F, L, hist = [], [], [], [], []
     layer, nf_run, truncated = 0, 0, False
@@ -249,14 +239,114 @@ def sps_core(Z, directions, g_at: Callable, fail: Optional[Callable] = None,
         alive, Ma = alive[~rm], Ma[~rm]
 
     if I:
-        idx, g = np.concatenate(I), np.concatenate(G)
-        f, lay = np.concatenate(F), np.concatenate(L)
-    else:
-        idx, g = np.empty(0, np.intp), np.empty(0)
-        f, lay = np.empty(0, bool), np.empty(0, int)
+        return (np.concatenate(I), np.concatenate(G), np.concatenate(F), np.concatenate(L),
+                hist, truncated)
+    return np.empty(0, np.intp), np.empty(0), np.empty(0, bool), np.empty(0, int), hist, truncated
+
+
+def sps_core(Z, directions, g_at: Callable, fail: Optional[Callable] = None,
+             max_fail: Optional[int] = None, dgdz: Optional[Callable] = None,
+             auto_cols=None, rtol: float = 1e-8) -> SPSResult:
+    """Núcleo do SPS (filtro de camadas de Pareto).
+
+    Z          : (N, n) amostra em qualquer sistema monotônico crescente com x
+                 (espaço U padrão ou o próprio X).
+    directions : papel de cada coluna (+1 capacidade, -1 solicitação, 0 ignorada ou,
+                 com dgdz, direção desconhecida).
+    g_at       : g_at(indices) -> g nesses pontos da amostra.
+    fail       : fail(g) -> bool (padrão g <= 0).
+    max_fail   : para ao atingir esse nº de falhas (pf vira limite inferior). Útil no RBDO
+                 para não gastar avaliações em projetos claramente inviáveis.
+    dgdz       : dgdz(indices, cols, g0) -> (len(indices), len(cols)) com dg/dz nas colunas
+                 cols, nos pontos indices da amostra (g0 = g nesses pontos; tipicamente uma
+                 diferença finita, 1 chamada por ponto e coluna). Sem dgdz, direção 0 =
+                 coluna ignorada, como antes.
+    auto_cols  : colunas de direção desconhecida (VD0). Padrão: todas as de direção 0; as
+                 demais colunas de direção 0 continuam ignoradas.
+
+    Direção 0 (VD0) com dgdz:
+      1. frente de Pareto da amostra inteira desconsiderando as VD0. Esses pontos são não
+         dominados para qualquer sinal das VD0, ou seja, pertencem à 1ª frente em todos os
+         casos;
+      2. g e dg/dz_j (j nas VD0) nesses pontos;
+      3. por VD0: todas as derivadas não nulas com o mesmo sinal -> esse sinal; todas nulas
+         -> coluna ignorada (a variável não afeta g); sinais mistos -> ambígua;
+      4. SPS com os sinais definidos; com m VD0 ambíguas, 2^m rodadas (todas as combinações
+         de ±1) na mesma amostra, com g em cache (um ponto nunca é avaliado duas vezes), e
+         a falha é a união das falhas das rodadas.
+      res.auto_dirs guarda o diagnóstico (sinal, nº de derivadas +, −, 0 por VD0).
+    """
+    Z = np.asarray(Z, dtype=float)
+    N = Z.shape[0]
+    dirs = np.array([role_sign(r) for r in directions], dtype=int)
+    if dirs.size != Z.shape[1]:
+        raise ValueError("directions deve ter um papel por coluna de Z")
+    is_fail = fail if fail is not None else (lambda gv: gv <= 0.0)
+    zero = np.flatnonzero(dirs == 0) if auto_cols is None else \
+        np.array([j for j in np.atleast_1d(auto_cols) if dirs[j] == 0], dtype=np.intp)
+
+    if dgdz is None or zero.size == 0:
+        idx, g, f, lay, hist, truncated = _sps_layers(Z, dirs, g_at, is_fail, max_fail)
+        nf = int(f.sum())
+        return SPSResult(pf=nf / N, nf=nf, N=N, idx=idx, g=g, fail=f, layer=lay,
+                         n_calls=int(idx.size), directions=dirs, history=hist, truncated=truncated)
+
+    # g em cache: nas várias rodadas, cada ponto da amostra é avaliado no máximo uma vez
+    cache: dict = {}
+
+    def g_cached(ix):
+        ix = np.asarray(ix, dtype=np.intp)
+        new = np.array([i for i in ix if i not in cache], dtype=np.intp)
+        if new.size:
+            for i, v in zip(new, np.asarray(g_at(new), dtype=float).reshape(-1)):
+                cache[int(i)] = float(v)
+        return np.array([cache[int(i)] for i in ix])
+
+    # 1-2. frente sem as VD0 e derivadas nas VD0
+    act = np.flatnonzero(dirs)
+    M = Z[:, act] * dirs[act]
+    order = np.argsort(M.sum(axis=1), kind="stable")
+    f0 = order[_front_sorted(M[order])]
+    g0 = g_cached(f0)
+    D = np.asarray(dgdz(f0, zero, g0), dtype=float).reshape(f0.size, zero.size)
+    n_dcalls = int(D.size)
+
+    # 3. sinal de cada VD0
+    scale = rtol * np.maximum(np.abs(D).max(axis=0), 1e-300)
+    pos, neg = (D > scale).sum(axis=0), (D < -scale).sum(axis=0)
+    auto, amb = [], []
+    for c, j in enumerate(zero):
+        if pos[c] and neg[c]:
+            s = 0
+            amb.append(j)
+        else:
+            s = 1 if pos[c] else (-1 if neg[c] else 0)
+            dirs[j] = s
+        auto.append(dict(col=int(j), sign=s, ambiguous=bool(pos[c] and neg[c]), n_points=int(f0.size),
+                         n_pos=int(pos[c]), n_neg=int(neg[c]), n_zero=int(f0.size - pos[c] - neg[c])))
+
+    # 4. uma rodada, ou 2^m rodadas para as m VD0 ambíguas
+    combos = list(itertools.product((1, -1), repeat=len(amb))) if amb else [()]
+    fail_set, layer_of, hist, truncated = set(), {}, [], False
+    for combo in combos:
+        d = dirs.copy()
+        d[amb] = combo
+        idx, g, f, lay, h, tr = _sps_layers(Z, d, g_cached, is_fail, max_fail)
+        fail_set.update(int(i) for i in idx[f])
+        for i, l in zip(idx, lay):
+            layer_of.setdefault(int(i), int(l))
+        hist.append(dict(directions=d.tolist(), n_eval=int(idx.size), nf=int(f.sum()), layers=h))
+        truncated |= tr
+    idx = np.fromiter(cache.keys(), dtype=np.intp, count=len(cache))
+    g = np.fromiter(cache.values(), dtype=float, count=len(cache))
+    f = np.array([int(i) in fail_set for i in idx], dtype=bool)
+    lay = np.array([layer_of.get(int(i), 1) for i in idx], dtype=int)
     nf = int(f.sum())
-    return SPSResult(pf=nf / N, nf=nf, N=N, idx=idx, g=g, fail=f, layer=lay,
-                     n_calls=int(idx.size), directions=dirs, history=hist, truncated=truncated)
+    res = SPSResult(pf=nf / N, nf=nf, N=N, idx=idx, g=g, fail=f, layer=lay,
+                    n_calls=int(idx.size) + n_dcalls, directions=dirs, history=hist,
+                    truncated=truncated)
+    res.auto_dirs = auto
+    return res
 
 
 # ---------------------------------------------------------------------------
@@ -334,19 +424,22 @@ def _x_from_u(dist, u):
 
 def sps(g: Callable, N: int, rand_vars, fail_fun: Optional[Callable] = None, seed=None,
         gradient: bool = True, k="auto", side: str = "both", h: float = 1e-6,
-        n_grad: Optional[int] = None, verbose: bool = False) -> SPSResult:
+        n_grad: Optional[int] = None, verbose: bool = False, auto_dir: bool = True) -> SPSResult:
     """SPS com amostra única + dPf/dμ_i por cruzamento.
 
     g         : g(X) com X (m, n) -> (m,).
     N         : tamanho da amostra.
     rand_vars : lista de (distribuição scipy.stats congelada, papel),
-                papel em {'capacity', 'load', None} ou +1/-1/0.
+                papel em {'capacity', 'load', 'auto', None} ou +1/-1/0 (0 = 'auto').
     fail_fun  : critério de falha (g <= 0). O gradiente supõe a fronteira em g = 0.
     gradient  : calcula dPf/dμ_i = derivada em relação à locação de cada variável
                 (translação da coluna i da amostra inteira).
     k, side   : estimador de cruzamento; k=1 e side='forward' é a fórmula original.
     h         : passo da diferença finita, relativo ao desvio padrão de cada variável.
     n_grad    : usa só os n_grad pontos com menor |g| (None = todos os avaliados).
+    auto_dir  : papel 0 (número) ou 'auto' = direção desconhecida, detectada pelo sinal de dg/dx na
+                1ª frente (ver sps_core); None/'none' = variável ignorada, como antes.
+                auto_dir=False: papel 0 também = ignorada.
     """
     rng = np.random.default_rng(seed)
     dists = [rv for rv, _ in rand_vars]
@@ -361,7 +454,22 @@ def sps(g: Callable, N: int, rand_vars, fail_fun: Optional[Callable] = None, see
         calls += idx.size
         return np.asarray(g(X[idx]), dtype=float).reshape(-1)
 
-    res = sps_core(U, dirs, g_at, fail_fun)
+    def dgdz(idx, cols, g0):
+        nonlocal calls
+        D = np.empty((idx.size, len(cols)))
+        for c, q in enumerate(cols):
+            hq = h * max(float(dists[q].std()), 1e-12)
+            Xh = X[idx].copy()
+            Xh[:, q] += hq
+            D[:, c] = (np.asarray(g(Xh), dtype=float).reshape(-1) - g0) / hq
+            calls += idx.size
+        return D
+
+    auto_cols = [i for i, (_, r) in enumerate(rand_vars)
+                 if r is not None and dirs[i] == 0 and not (isinstance(r, str) and r.strip().lower() in ("none", ""))]
+    res = sps_core(U, dirs, g_at, fail_fun, dgdz=dgdz if (auto_dir and auto_cols) else None,
+                   auto_cols=auto_cols)
+    dirs = res.directions
     res.X, res.U = X, U
     if gradient and res.idx.size:
         rows = np.arange(res.idx.size)
