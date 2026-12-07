@@ -1,0 +1,66 @@
+================================================================================================
+CASO PRÁTICO DE CONCRETO ARMADO: SPS x MC x FORM (NBR 6118)
+================================================================================================
+Viga V1 (20 x 60 cm, vão 6 m, C30, CA-50; gk = 18 kN/m, qk = 10 kN/m)
+  flexão  : Md = 176.4 kN·m, x/d = 0.219 (≤ 0,45), As,nec = 8.09 cm² -> 2φ20 + 1φ16 = 8.29 cm²
+  cortante: Vd = 117.6 kN ≤ VRd2 = 560 kN; Vc = 95.6 kN; Asw/s,nec = 1.02 cm²/m, mínimo 2.32 -> φ6,3 c/25 = 2.49 cm²/m
+  flecha  : combinação quase permanente, a = 20.0 mm ≤ L/250 = 24 mm
+  fissuras: combinação frequente, wk = 0.209 mm ≤ 0.30 mm (CAA II); ρr = 0.0219
+Pilar P1 (20 x 50 cm, C30, CA-50; Ngk = 800 kN, Nqk = 300 kN, Mwk = 100 kN·m, e = e1,min = 3.0 cm)
+  C1 vento principal, γg = 1,4      : Nd =   1414 kN (ν = 0.66), Md = 182.4 kN·m, As,nec = 14.31 cm²
+  C2 uso principal                  : Nd =   1540 kN (ν = 0.72), Md = 130.2 kN·m, As,nec =  9.32 cm²
+  C3 permanente favorável, γg = 1,0 : Nd =    800 kN (ν = 0.37), Md = 164.0 kN·m, As,nec =  5.82 cm²
+  -> 4φ20 + 2φ16 = 16.59 cm² (ρ = 1.66%)
+
+Variáveis aleatórias
+  fc    MPa, normal; média 1,22·fck, CoV 0,15 (C30) (Santiago, Kroetz e Beck, 2019)
+  fy    MPa, normal; média 1,22·fyk, CoV 0,04 (CA-50) (Santiago, Kroetz e Beck, 2019)
+  G     x valor nominal, normal; média 1,06, CoV 0,12 (Santiago, Kroetz e Beck, 2019)
+  Q50   x nominal, Gumbel; máximo em 50 anos, média 1,00, CoV 0,40 (Santiago, Kroetz e Beck, 2019)
+  Qapt  x nominal, gama; ponto arbitrário no tempo, média 0,25, CoV 0,55 (Santiago, Kroetz e Beck, 2019)
+  W50   x nominal, Gumbel; máximo em 50 anos, média 0,90, CoV 0,34 (Santiago, Kroetz e Beck, 2019)
+  θRm   erro de modelo da resistência à flexão, normal, média 1,02, CoV 0,06 (Santiago, Kroetz e Beck, 2019)
+  θRv   erro de modelo da resistência ao cortante, normal, média 1,075, CoV 0,10 (Santiago, Kroetz e Beck, 2019)
+  θRp   erro de modelo da flexo-compressão, normal, média 1,02, CoV 0,06 (adotado igual ao da flexão)
+  θE    erro de modelo dos esforços solicitantes (ELU), lognormal, média 1,00, CoV 0,10 (Santiago, Kroetz e Beck, 2019)
+  αf    coeficiente de fluência da NBR 6118 (Δξ = 1,32), lognormal, CoV 0,20 (adotado)
+  θδ    erro de modelo da flecha (Branson), lognormal, CoV 0,10 (adotado)
+  θw    erro de modelo da abertura de fissuras, lognormal, CoV 0,30 (adotado)
+
+================================================================================================
+RESULTADOS POR VERIFICAÇÃO
+================================================================================================
+N da SPS: ELU 1e+06, ELS 1e+05.  MC de referência: ELU 1e+07, ELS 1e+06 (58 s)
+verificação                        β MC ref         IC 95%  β FORM  ch.   β SPS  nf SPS  nf MC*  chamadas  % de N  dim  tempo
+Flexão da viga                 ELU    3.322   [3.31; 3.33]   3.356   70   3.320     450     450      1355   0.14%    4     8s
+Cortante da viga               ELU    4.252   [4.21; 4.30]   4.305  154   4.288       9       9       573   0.06%    4    12s
+Flexo-compressão do pilar      ELU    3.807   [3.79; 3.83]   3.885   64   3.906      47      47     12323   1.23%    6   309s
+Flecha da viga (L/250)         ELS    1.382   [1.38; 1.39]   1.427   54   1.381    8362    8362     13117  13.12%    4     3s
+Abertura de fissuras (0,3 mm)  ELS    1.714   [1.71; 1.72]   1.649   41   1.707    4390    4390      4953   4.95%    3     0s
+nf MC*: Monte Carlo bruto na MESMA amostra da SPS (todas as N chamadas).
+dim: coordenadas da SPS (as cargas entram pela carga total ou pela força normal).
+
+================================================================================================
+SISTEMAS EM SÉRIE (falha se qualquer verificação falha)
+================================================================================================
+sistema                        β MC ref         IC 95%  β FORM   β SPS  nf SPS  nf MC*  chamadas  % de N
+Sistema ELU                       3.280   [3.27; 3.29]   3.321   3.291     499     499     14251   1.43%
+Sistema ELS                       1.189   [1.19; 1.19]   1.188   1.187   11765   11765     18070  18.07%
+FORM do sistema: 1 − Φm(β; ρ), ρij = αi·αj (um ponto de projeto por verificação).
+
+================================================================================================
+PILAR: EFEITO DOS PAPÉIS DAS VARIÁVEIS (mesma amostra da SPS do ELU)
+================================================================================================
+falhas do pilar no ramo em que P é favorável (P ≤ P*) e no desfavorável (P > P*):
+  amostra da SPS (N = 1e+06): 34 e 13;  MC de referência (N = 1e+07): 534 e 168 (24% no ramo desfavorável)
+  P médio = 923 kN
+variante (mesma amostra)                                      nf  perdidas  chamadas  diagnóstico
+MC bruto                                                      47         -   1000000            -
+SPS em g com P como solicitação (papel físico)                47         0      6180    3290/6133
+SPS em g com papéis do gradiente na mediana [1, 1, 1, -1, 1, -1]    47         0      6192    1236/6145
+SPS com a decomposição g↑ ∪ g↓                                47         0     12323            -
+diagnóstico: pontos seguros avaliados com dg/dP de sinal contrário ao papel atribuído a P (1 chamada a mais por ponto).
+Sem a decomposição, a hipótese de monotonicidade é violada (diagnóstico) e a contagem só é exata se nenhum ponto seguro dominar um ponto em falha; com ela, a igualdade ao MC vale por construção.
+FORM em g: β = 3.885 (Pf = 5.11e-05, -27% em relação ao MC de referência); α(G) = -0.067, α(Qapt) = -0.025, α(W50) = +0.922: um único ponto de projeto, no ramo em que P é favorável.
+
+tempo total: 703 s
