@@ -304,12 +304,12 @@ COMP = {
 }
 # estado limite: (rótulo, tipo, g original, componentes da SPS, variáveis de que depende)
 LIMIT_STATES = [
-    ("Flexão da viga", "ELU", g_flexao, ["flexao"], ["fc", "fy", "G", "Q50", "θRm", "θE"]),
-    ("Cortante da viga", "ELU", g_cortante, ["cortante"], ["fc", "fy", "G", "Q50", "θRv", "θE"]),
-    ("Flexo-compressão do pilar", "ELU", g_pilar, ["pilar_up", "pilar_dn"],
+    ("Flexão V", "ELU", g_flexao, ["flexao"], ["fc", "fy", "G", "Q50", "θRm", "θE"]),
+    ("Cortante V", "ELU", g_cortante, ["cortante"], ["fc", "fy", "G", "Q50", "θRv", "θE"]),
+    ("Flexo-comp P", "ELU", g_pilar, ["pilar_up", "pilar_dn"],
      ["fc", "fy", "G", "Qapt", "W50", "θRp", "θE"]),
-    ("Flecha da viga (L/250)", "ELS", g_flecha, ["flecha"], ["fc", "G", "Qapt", "αf", "θδ"]),
-    ("Abertura de fissuras (0,3 mm)", "ELS", g_fissura, ["fissura"], ["fc", "G", "Qapt", "θw"]),
+    ("Flecha", "ELS", g_flecha, ["flecha"], ["fc", "G", "Qapt", "αf", "θδ"]),
+    ("A. fissuras", "ELS", g_fissura, ["fissura"], ["fc", "G", "Qapt", "θw"]),
 ]
 
 
@@ -323,20 +323,21 @@ def dimensionamento():
     kmd = md / 1000 / (BW * DV ** 2 * 0.85 * fcd)
     xd = (1 - np.sqrt(1 - 2 * kmd)) / 0.8
     as_req = md / 1000 / (fyd * DV * (1 - 0.4 * xd))
-    out.append(f"Viga V1 (20 x 60 cm, vão {L:.0f} m, C{FCK:.0f}, CA-{FYK/10:.0f}; gk = {GK:.0f} kN/m, qk = {QK:.0f} kN/m)")
-    out.append(f"  flexão  : Md = {md:.1f} kN·m, x/d = {xd:.3f} (≤ 0,45), As,nec = {as_req*1e4:.2f} cm²"
-               f" -> 2φ20 + 1φ16 = {AS_V*1e4:.2f} cm²")
+    
+    out.append("Dimensionamento: ")
+    out.append(f"Viga V1 (20 x 60 cm, vão {L:.0f} m, C{FCK:.0f}; gk = {GK:.0f} kN/m, qk = {QK:.0f} kN/m)")
+    out.append(f"  flexão  : Md = {md:.1f} kN·m, x/d = {xd:.3f} (≤ 0,45), As,nec = {as_req*1e4:.2f} cm²")
     vd = GF * (GK + QK) * L / 2
     vc = 0.6 * 0.7 * fctm(FCK) / GC * BW * DV * 1000
     vrd2 = 0.27 * (1 - FCK / 250) * fcd * BW * DV * 1000
     asw_calc = max(vd - vc, 0) / 1000 / (0.9 * DV * fyd)
     asw_min = 0.2 * fctm(FCK) / FYK * BW
     out.append(f"  cortante: Vd = {vd:.1f} kN ≤ VRd2 = {vrd2:.0f} kN; Vc = {vc:.1f} kN; Asw/s,nec = {asw_calc*1e4:.2f} cm²/m,"
-               f" mínimo {asw_min*1e4:.2f} -> φ6,3 c/25 = {ASW_S*1e4:.2f} cm²/m")
+               f" mín {asw_min*1e4:.2f}")
     a_qp = beam_deflection(GK + PSI2 * QK, FCK) * (1 + 1.32)
-    out.append(f"  flecha  : combinação quase permanente, a = {a_qp*1000:.1f} mm ≤ L/250 = {L/250*1000:.0f} mm")
+    out.append(f"  flecha  : comb quase permanente, a = {a_qp*1000:.1f} mm ≤ L/250 = {L/250*1000:.0f} mm")
     wk = beam_crack(GK + PSI1 * QK, FCK)
-    out.append(f"  fissuras: combinação frequente, wk = {wk:.3f} mm ≤ {WLIM:.2f} mm (CAA II); ρr = {RHO_R:.4f}")
+    out.append(f"  fissuras: comb frequente, wk = {wk:.3f} mm ≤ {WLIM:.2f} mm (CAA II); ρr = {RHO_R:.4f}")
     out.append(f"Pilar P1 (20 x 50 cm, C{FCK:.0f}, CA-{FYK/10:.0f}; Ngk = {NGK:.0f} kN, Nqk = {NQK:.0f} kN,"
                f" Mwk = {MWK:.0f} kN·m, e = e1,min = {EG*100:.1f} cm)")
     combos = [("C1 vento principal, γg = 1,4", GF * NGK + GF * PSI0 * NQK, GF),
@@ -515,9 +516,12 @@ def ci_beta(nf, n):
 
 
 # ===========================================================================================
-def main():
+
+
+if __name__ == "__main__":
+
     n_sps = int(float(sys.argv[1])) if len(sys.argv) > 1 else 1_000_000
-    n_ref = int(float(sys.argv[2])) if len(sys.argv) > 2 else 10_000_000
+    n_ref = int(float(sys.argv[2])) if len(sys.argv) > 2 else 1_000_000
     n_sps_els, n_ref_els = max(n_sps // 10, 10_000), max(n_ref // 10, 100_000)
     t_all = time.time()
 
@@ -637,6 +641,3 @@ def main():
           f" α(W50) = {af[IX['W50']]:+.3f}: um único ponto de projeto, no ramo em que P é favorável.")
     print(f"\ntempo total: {time.time() - t_all:.0f} s")
 
-
-if __name__ == "__main__":
-    main()
