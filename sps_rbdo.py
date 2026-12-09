@@ -394,7 +394,8 @@ def sps(g: Callable, N: int, rand_vars, fail_fun: Optional[Callable] = None, see
 class RandomVariable:
     """Variável aleatória com parâmetros que podem depender do projeto d.
 
-    dist    : 'normal' | 'lognormal' | 'gumbel' (máximos)
+    dist    : 'normal' | 'lognormal' | 'gumbel' (máximos) | 'truncnormal' (normal truncada em 0;
+              mean/std são os parâmetros da normal original)
     mean    : média fixa (usada se mean_dv is None)
     std     : desvio padrão fixo (ou use cov para CoV constante)
     cov     : coeficiente de variação constante (std = cov·|média|)
@@ -423,6 +424,10 @@ class RandomVariable:
         if self.dist == "gumbel":
             b = sd * np.sqrt(6.0) / np.pi
             return mu - 0.5772156649015329 * b - b * np.log(-special.log_ndtr(u))
+        if self.dist == "truncnormal":                       # normal truncada em x >= 0
+            pa = special.ndtr(-mu / sd)
+            p = pa + special.ndtr(u) * (1.0 - pa)
+            return mu + sd * special.ndtri(np.clip(p, 1e-300, 1.0 - 1e-16))
         raise ValueError(f"distribuição não suportada: {self.dist}")
 
 

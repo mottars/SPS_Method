@@ -1,0 +1,38 @@
+========================================================================================
+Exemplo 2 — viga em balanço
+========================================================================================
+f avaliada numa amostra independente (N = 4e6); ± = erro padrão de Monte Carlo
+
+                           projeto                  d         f            Pf por modo
+               Referência (artigo) (1.9480; 12.9720)   26.0441 ± 0.0075   Pf = 2.14e-03  9.55e-04  (f no artigo: 26.0419)
+          Adam + Chernoff (artigo) (1.9500; 12.9840)   26.0506 ± 0.0073   Pf = 2.03e-03  8.88e-04  (f no artigo: 26.0525)
+             PSO, N = 1e3 (artigo) (1.9220; 12.8950)   26.0919 ± 0.0099   Pf = 3.21e-03  2.03e-03  (f no artigo: 26.084)
+       Referência MC (N = 2e6, NM) (1.9332; 12.9986)   26.0351 ± 0.0082   Pf = 2.27e-03  1.36e-03  120 avaliações × 2e6 = 240·10⁶ chamadas por modo
+    SPS-RO início (1.6608; 10.437) (1.9486; 12.9250)   26.0390 ± 0.0079   Pf = 2.39e-03  1.01e-03  23682 chamadas, 9 ciclos, 2.1 s
+
+SPS-RO, 3 execuções (1 inícios × 3 sementes, N = 1e5):
+   d* = (1.9544 ± 0.0207; 12.8407 ± 0.1533)   f = 26.0740 ± 0.0532   erro relativo a f_ref: +0.15% (máx +0.44%)
+   chamadas de g: média 26.936 (mín 23.682, máx 30.494); convergiu: 3/3;  referência MC em 39 s
+
+SPS-RO com N = 1e6 (3 sementes): erro relativo a f_ref +0.006% (máx +0.030%), chamadas de g: média 122.723
+   (artigo, Adam + Chernoff: 1e6 avaliações de gradiente + 1,02e5 avaliações de g; erro 0,04%)
+
+========================================================================================
+Exemplo 3 — viga corroída (carga como VA fixa no tempo)
+========================================================================================
+f avaliada numa amostra independente (N = 4e6); ± = erro padrão de Monte Carlo
+
+                           projeto                  d         f            Pf por modo
+     Referência (artigo, processo) (0.2000;  0.2380)    2.4203 ± 0.0003   Pf = 4.03e-03  (f no artigo: 2.4383)
+  Adam, início (0,2; 0,2) (artigo) (0.2000;  0.2420)    2.4443 ± 0.0002   Pf = 2.43e-03  (f no artigo: 2.453)
+       Referência MC (N = 2e6, NM) (0.2000;  0.2317)    2.4021 ± 0.0005   Pf = 8.48e-03  65 avaliações × 2e6 = 130·10⁶ chamadas por modo
+          SPS-RO início (0.2; 0.2) (0.2000;  0.2316)    2.4020 ± 0.0005   Pf = 8.61e-03  19750 chamadas, 9 ciclos, 1.7 s
+         SPS-RO início (0.25; 0.6) (0.2000;  0.2310)    2.4022 ± 0.0005   Pf = 9.18e-03  24099 chamadas, 13 ciclos, 4.6 s
+          SPS-RO início (0.4; 0.5) (0.2000;  0.2317)    2.4021 ± 0.0005   Pf = 8.54e-03  21876 chamadas, 12 ciclos, 3.5 s
+          SPS-RO início (0.5; 0.3) (0.2000;  0.2292)    2.4046 ± 0.0005   Pf = 1.13e-02  22716 chamadas, 11 ciclos, 3.3 s
+
+SPS-RO, 12 execuções (4 inícios × 3 sementes, N = 1e5):
+   d* = (0.2000 ± 0.0000; 0.2317 ± 0.0012)   f = 2.4028 ± 0.0008   erro relativo a f_ref: +0.03% (máx +0.10%)
+   chamadas de g: média 21.766 (mín 17.311, máx 29.391); convergiu: 12/12;  referência MC em 6 s
+
+tempo total: 198 s

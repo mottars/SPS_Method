@@ -26,6 +26,8 @@ Estimativa de probabilidade de falha por **Successive Pareto Simulation (SPS)**,
 | `main_sps.py` | teste do SPS puro contra Monte Carlo bruto na mesma amostra |
 | `rbdo_simulacao.py` | RBDO por simulação com amostra fixa: SAA + função escore e buffered failure probability |
 | `comparacao_rbdo.py` / `comparacao_saida.txt` | comparação dos três métodos com mesmo N e mesma amostra |
+| `ro_sps.py` | otimização de risco (RO) com SPS: min C0 + Σ Ci·Pf,i com região de confiança |
+| `validacao_ro_carlon.py` / `validacao_ro_carlon_saida.txt` | exemplos 2 e 3 de Carlon et al. (2022, RESS 223:108512) |
 
 ## Uso
 
@@ -61,6 +63,17 @@ print(res.summary())
 | buffered Pf | 6,8797 ± 0,0131 | 3,27 / 3,29 | 1.504.050 |
 
 Referência: MC exato f* = 6,7306. SPS e SAA-escore chegam ao mesmo ótimo amostral; o SPS usa ~330× menos chamadas.
+
+## Otimização de risco: exemplos de Carlon et al. (2022)
+
+| Exemplo | Referência MC | SPS-RO | Chamadas de g |
+|---|---|---|---|
+| 2 — viga em balanço, N = 1e5 | f* = 26,035 | +0,15% (máx +0,44%) | ~27 mil |
+| 2 — viga em balanço, N = 1e6 | f* = 26,035 | +0,006% (máx +0,03%) | ~123 mil |
+| 3 — viga corroída (carga como VA), N = 1e5 | f* = 2,4021 | +0,03% (máx +0,10%) | ~22 mil |
+
+No exemplo 3 a carga é uma variável aleatória fixa no tempo, não o processo do artigo; o ótimo
+(0,2; 0,232) difere do publicado (0,2; 0,238) por isso.
 
 ## Limitação
 
