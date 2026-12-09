@@ -1,0 +1,28 @@
+Carga: média 200.0 kN, desvio 60.0 kN, λ = 1 mês, 120 instantes
+VA média no tempo (analítico): desvio = 7.28 kN  (CoV 0.036, 8.2× menor que o original)
+Autocorrelação entre meses vizinhos: 0.368; a dois meses: 0.0183
+
+Pf e custo no ótimo publicado d = (0,2; 0,238)  [artigo: f = 2,4383 -> Pf ≈ 5,8e-3], N = 1e+06
+     A. processo (120 meses): Pf = 6.747e-02 ± 2.5e-04   f = 3.0547
+        B. VA média no tempo: Pf = 0.000e+00 ± 0.0e+00   f = 2.3800
+    C. VA dispersão original: Pf = 3.995e-03 ± 6.3e-05   f = 2.4200
+       D. VA máximo no tempo: Pf = 1.977e-01 ± 4.0e-04   f = 4.3566
+
+Ótimo de cada modelo (b0 no limite 0,2; h0 por busca escalar com amostra fixa):
+                      modelo      h0*       f*        Pf*   f do ótimo de cada modelo avaliado no processo
+     A. processo (120 meses)   0.2553   2.6207  6.768e-03   f_processo = 2.6207
+        B. VA média no tempo   0.2051   2.0866  3.541e-03   f_processo = 9.4542
+    C. VA dispersão original   0.2308   2.4013  9.375e-03   f_processo = 3.7559
+       D. VA máximo no tempo   0.2661   2.7240  6.300e-03   f_processo = 2.6730
+
+Conferência do limite: no processo, b0 = 0,205 dá f = 2.6579 (> f* com b0 = 0,2)
+
+Qual processo reproduz o artigo? Pf em (0,2; 0,238) para outras hipóteses (N = 3e5):
+   120 instantes, λ =     1 meses, autocorrelação gauss: Pf = 6.735e-02
+   120 instantes, λ =     1 meses, autocorrelação   exp: Pf = 6.714e-02
+    10 instantes, λ =     1 meses, autocorrelação gauss: Pf = 1.045e-02
+   120 instantes, λ =    12 meses, autocorrelação gauss: Pf = 1.407e-02
+   120 instantes, λ =    40 meses, autocorrelação gauss: Pf = 6.003e-03
+   120 instantes, λ =   120 meses, autocorrelação gauss: Pf = 4.133e-03
+  (alvo implícito no custo publicado: Pf ≈ 5,8e-3)
+tempo: 409 s
