@@ -279,13 +279,16 @@ def crossing_gradient(G, J, N: int, k="auto", side: str = "both"):
     J    : (m, nθ) dg/dθ nesses pontos (diferenças finitas).
     k    : nº do evento que fecha a janela; 'auto' -> auto_k(nº de falhas em G).
            k=1 com side='forward' reproduz a fórmula original (1/N)/dx_min.
-    side : 'both' (recomendado), 'forward' ou 'backward'.
+    side : 'both' (recomendado), 'forward', 'backward' ou 'safe'.
+           'safe': só pontos SEGUROS (g > 0), cada um entrando na falha a |t| = |g/g'|
+           na direção que reduz g; janela de um lado (c = 1). Não precisa de pontos em
+           falha "saindo" — útil na Pf acumulada no tempo (união de falhas).
     Retorna (grad (nθ,), info por variável).
     """
     G = np.asarray(G, dtype=float).reshape(-1)
     J = np.asarray(J, dtype=float).reshape(G.size, -1)
-    if side not in ("forward", "backward", "both"):
-        raise ValueError("side deve ser 'forward', 'backward' ou 'both'")
+    if side not in ("forward", "backward", "both", "safe"):
+        raise ValueError("side deve ser 'forward', 'backward', 'both' ou 'safe'")
     if isinstance(k, str):
         k = auto_k(int(np.count_nonzero(G <= 0.0)))
     c = 2.0 if side == "both" else 1.0
@@ -301,6 +304,8 @@ def crossing_gradient(G, J, N: int, k="auto", side: str = "both"):
             sel, dist = nz & (t > 0), t
         elif side == "backward":
             sel, dist = nz & (t < 0), -t
+        elif side == "safe":
+            sel, dist = nz & (G > 0.0), np.abs(t)
         else:
             sel, dist = nz, np.abs(t)
         cand = np.flatnonzero(sel)
