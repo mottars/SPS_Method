@@ -4,7 +4,9 @@ teste_sps_tempo.py — SPS por instante no exemplo 3 de Carlon et al. (2022) com
 Processo: F(τ) gaussiano, média 200 kN, desvio 60 kN, autocorrelação exp(-(Δτ/λ)²), λ = 1 mês,
 120 instantes mensais. g(τ_k) = 1 - S(τ_k)/R(τ_k).
 1. Pf acumulada: SPS por instante x Monte Carlo bruto na MESMA amostra (nf deve ser igual).
-2. dPf/d(b0, h0): só pontos seguros x diferença central por MC com amostra fixa (N = 1e6).
+2. dPf/d(b0, h0): só pontos seguros x diferença central por MC com amostra fixa (N = 1e6),
+   com o estimador do k-ésimo cruzamento (k automático = 30 e k = 8) e com mínimos quadrados
+   nos 5 primeiros cruzamentos (estimator='ls'); as mesmas derivadas dg/dd servem aos três.
 Obs.: ~2 min por SPS de N = 1e5 (120 instantes) em Python puro.
 """
 import time
@@ -14,6 +16,7 @@ import numpy as np
 from sps_tempo import sps_time, time_gradient
 
 MU_F, SD_F, LAM = 200.0, 60.0, 1.0 / 12.0
+GRADS = (("k-ésimo, k auto", "auto", "kth"), ("k-ésimo, k = 8", 8, "kth"), ("MQ, k = 5", 5, "ls"))
 KAPPA, LB, RHO = 1e-3, 5.0, 78.5
 TAUS = np.arange(1, 121) / 12.0
 RM = np.exp(-((TAUS[:, None] - TAUS[None, :]) / LAM) ** 2)
@@ -67,13 +70,17 @@ def run(N, d, seed, grad=True):
     r = sps_time(U, ["capacity"] * 3, F, "load", g_at)
     t_sps = time.time() - t
     if grad:
-        def jac(idx, k, g0, hh=1e-6):
-            J = np.empty((idx.size, 2))
-            for m in range(2):
-                dd = np.array(d, float); dd[m] += hh
-                J[:, m] = (g_fun(U, F, dd, idx, k) - g0) / hh
-            return J
-        time_gradient(r, jac)
+        memo = {}
+
+        def jac(idx, k, g0, hh=1e-6):                 # dg/dd guardado: as 3 variantes usam o mesmo
+            if k not in memo:
+                J = np.empty((idx.size, 2))
+                for m in range(2):
+                    dd = np.array(d, float); dd[m] += hh
+                    J[:, m] = (g_fun(U, F, dd, idx, k) - g0) / hh
+                memo[k] = J
+            return memo[k]
+        r.grads = {nm: time_gradient(r, jac, k=kk, estimator=est)[0].copy() for nm, kk, est in GRADS}
     return r, U, F, t_sps
 
 
@@ -90,9 +97,8 @@ def main():
         del U, F
     print(f"   falhas novas por ano (N = 3e5): {np.add.reduceat(r.nf_new, np.arange(0, 120, 12)).tolist()}")
 
-    print("\n2) dPf/d(b0, h0), só pontos seguros avaliados (k auto), 5 sementes, N = 1e5")
+    print("\n2) dPf/d(b0, h0), só pontos seguros avaliados, 5 sementes, N = 1e5")
     rs = [run(100_000, d, seed=10 + s)[0] for s in range(5)]
-    G = np.array([r.grad for r in rs])
     calls_g = int(np.mean([r.n_calls_grad for r in rs]))
     Uf, Ff = sample(1_000_000, 77)
     hh = np.array([0.004, 0.003])
@@ -102,8 +108,11 @@ def main():
         dp[m] += hh[m]; dm[m] -= hh[m]
         ref.append((pf_mc(Uf, Ff, dp) - pf_mc(Uf, Ff, dm)) / 1e6 / (2 * hh[m]))
     for m, nm in enumerate(("b0", "h0")):
-        print(f"   dPf/d{nm}: SPS {G[:, m].mean():8.3f} ± {G[:, m].std():.3f} (CoV {abs(G[:, m].std() / G[:, m].mean()):.2f})"
-              f"   |   MC dif. central (N = 1e6, h = {hh[m]}): {ref[m]:8.3f}")
+        print(f"   dPf/d{nm}   MC dif. central (N = 1e6, h = {hh[m]}): {ref[m]:8.3f}")
+        for gn, _, _ in GRADS:
+            G = np.array([r.grads[gn][m] for r in rs])
+            print(f"   {gn:>22}: {G.mean():8.3f} ± {G.std():.3f}  (CoV {abs(G.std() / G.mean()):.2f};  "
+                  f"média/ref = {G.mean() / ref[m]:.3f})")
     print(f"   chamadas extras para o gradiente: {calls_g} (2 por ponto seguro, ≤ 50 por instante)")
     print(f"\ntempo total: {time.time() - t0:.0f} s")
 

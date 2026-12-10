@@ -137,7 +137,7 @@ def main():
         d_ref, nfev = mc_reference(ex, best.d)
         t_ref = time.time() - t
 
-        print(f"f avaliada numa amostra independente (N = 4e6); ± = erro padrão de Monte Carlo\n")
+        print("f avaliada numa amostra independente (N = 4e6); ± = erro padrão de Monte Carlo\n")
         print(f"{'projeto':>34} {'d':>18} {'f':>9}            Pf por modo")
         for label, d, f_paper in ex["paper"]:
             row(label, d, f"(f no artigo: {f_paper})")

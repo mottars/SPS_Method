@@ -61,6 +61,13 @@ Padrão: side='both' e k = 'auto' ≈ 0,15·nf (8 a 30). Só o lado de falha é
 completo, mas tem viés de 1ª ordem (densidade decai para dentro da falha); a
 janela bilateral cancela esse termo, e k pequeno frente a nf evita a região onde
 pontos seguros dominados (não avaliados) começariam a faltar.
+Opcional (estimator='ls'): mínimos quadrados pela origem nos k primeiros
+cruzamentos, (|t|_(i), saltos acumulados até i / (c·N)), i = 1..k (padrão k = 5),
+dividido pelo viés de Poisson ls_bias(k).
+Continuidade no modelo de camadas fixas (g_j + J_j·Δ, J fixo): com side='both' e
+todos os g' de mesmo sinal, o estimador 'kth' é contínuo em Δ (o número de eventos
+na janela é sempre k-1 e |t|_(k) varia continuamente); com side='forward'/'safe'
+ou k = 1, ele salta quando um ponto cruza.
 """
 from __future__ import annotations
 
@@ -272,25 +279,60 @@ def auto_k(nf: int) -> int:
     return int(np.clip(round(0.15 * nf), 8, 30))
 
 
-def crossing_gradient(G, J, N: int, k="auto", side: str = "both"):
+_LS_BIAS: dict = {}
+
+
+def ls_bias(k: int) -> float:
+    """Viés do ajuste por mínimos quadrados pela origem num processo de Poisson.
+
+    E[Σ i·x_i / Σ x_i²] com x_i = tempos de chegada de um Poisson de taxa 1 (i = 1..k).
+    Divide-se o ajuste por esse fator para torná-lo (aproximadamente) não viesado.
+    Calculado uma vez por Monte Carlo com semente fixa (erro < 0,5%) e guardado.
+    k = 1: a média é infinita (1/x_1); não há correção.
+    """
+    k = int(k)
+    if k <= 1:
+        return 1.0
+    if k not in _LS_BIAS:
+        x = np.cumsum(np.random.default_rng(20261210).exponential(size=(200_000, k)), axis=1)
+        _LS_BIAS[k] = float(np.mean((x @ np.arange(1, k + 1)) / np.sum(x * x, axis=1)))
+    return _LS_BIAS[k]
+
+
+def crossing_gradient(G, J, N: int, k="auto", side: str = "both", estimator: str = "kth",
+                      nf: Optional[int] = None):
     """dPf/dθ pelos pontos que cruzam g = 0 (ver cabeçalho do módulo).
 
     G    : (m,) valores de g nos pontos avaliados.
     J    : (m, nθ) dg/dθ nesses pontos (diferenças finitas).
-    k    : nº do evento que fecha a janela; 'auto' -> auto_k(nº de falhas em G).
+    k    : nº de eventos usados; 'auto' -> auto_k(nf) para 'kth', 5 para 'ls'.
            k=1 com side='forward' reproduz a fórmula original (1/N)/dx_min.
     side : 'both' (recomendado), 'forward', 'backward' ou 'safe'.
            'safe': só pontos SEGUROS (g > 0), cada um entrando na falha a |t| = |g/g'|
            na direção que reduz g; janela de um lado (c = 1). Não precisa de pontos em
            falha "saindo" — útil na Pf acumulada no tempo (união de falhas).
+    estimator : 'kth' — (soma dos saltos dos k-1 primeiros eventos) / (c·N·|t|_(k));
+                'ls'  — mínimos quadrados pela origem nos k primeiros eventos:
+                        x_i = |t|_(i),  y_i = (saltos acumulados até i)/(c·N),
+                        dPf/dθ = Σ x_i·y_i / Σ x_i² / ls_bias(k).
+                Com o mesmo k, os dois têm a mesma variância num processo de Poisson
+                (o k-ésimo usa a estatística suficiente); 'ls' sem a correção ls_bias
+                superestima (+92% com k=2, +44% com k=3, +22% com k=5).
+    nf   : nº de falhas da amostra para o k automático (padrão: falhas em G). Passe-o
+           quando G não contém todas as falhas (ex.: side='safe' ou só os pontos próximos).
     Retorna (grad (nθ,), info por variável).
     """
     G = np.asarray(G, dtype=float).reshape(-1)
     J = np.asarray(J, dtype=float).reshape(G.size, -1)
     if side not in ("forward", "backward", "both", "safe"):
         raise ValueError("side deve ser 'forward', 'backward', 'both' ou 'safe'")
+    if estimator not in ("kth", "ls"):
+        raise ValueError("estimator deve ser 'kth' ou 'ls'")
     if isinstance(k, str):
-        k = auto_k(int(np.count_nonzero(G <= 0.0)))
+        if estimator == "ls":
+            k = 5
+        else:
+            k = auto_k(int(np.count_nonzero(G <= 0.0)) if nf is None else int(nf))
     c = 2.0 if side == "both" else 1.0
     grad = np.zeros(J.shape[1])
     info = []
@@ -313,6 +355,15 @@ def crossing_gradient(G, J, N: int, k="auto", side: str = "both"):
             info.append(dict(n_events=0))
             continue
         o = cand[np.argsort(dist[cand], kind="stable")]
+        if estimator == "ls" and int(k) >= 2 and o.size >= 2:
+            kk = min(int(k), o.size)
+            x = dist[o[:kk]]
+            y = np.cumsum(s[o[:kk]]) / (c * N)
+            xx = float(x @ x)
+            grad[q] = float(x @ y) / max(xx, np.finfo(float).tiny) / ls_bias(kk)
+            info.append(dict(n_events=int(o.size), k_used=kk, T=float(x[-1]),
+                             first=int(o[0]), t_first=float(x[0])))
+            continue
         if k <= 1 or o.size == 1:
             num, T, used = s[o[0]], dist[o[0]], 1
         else:
@@ -339,7 +390,7 @@ def _x_from_u(dist, u):
 
 def sps(g: Callable, N: int, rand_vars, fail_fun: Optional[Callable] = None, seed=None,
         gradient: bool = True, k="auto", side: str = "both", h: float = 1e-6,
-        n_grad: Optional[int] = None, verbose: bool = False) -> SPSResult:
+        n_grad: Optional[int] = None, estimator: str = "kth", verbose: bool = False) -> SPSResult:
     """SPS com amostra única + dPf/dμ_i por cruzamento.
 
     g         : g(X) com X (m, n) -> (m,).
@@ -350,6 +401,7 @@ def sps(g: Callable, N: int, rand_vars, fail_fun: Optional[Callable] = None, see
     gradient  : calcula dPf/dμ_i = derivada em relação à locação de cada variável
                 (translação da coluna i da amostra inteira).
     k, side   : estimador de cruzamento; k=1 e side='forward' é a fórmula original.
+    estimator : 'kth' (padrão) ou 'ls' (mínimos quadrados nos k primeiros cruzamentos).
     h         : passo da diferença finita, relativo ao desvio padrão de cada variável.
     n_grad    : usa só os n_grad pontos com menor |g| (None = todos os avaliados).
     """
@@ -380,7 +432,8 @@ def sps(g: Callable, N: int, rand_vars, fail_fun: Optional[Callable] = None, see
             Xh[:, q] += hq
             J[:, q] = (np.asarray(g(Xh), dtype=float).reshape(-1) - Ge) / hq
             calls += rows.size
-        res.grad, res.grad_info = crossing_gradient(Ge, J, N, k=k, side=side)
+        res.grad, res.grad_info = crossing_gradient(Ge, J, N, k=k, side=side, estimator=estimator,
+                                                    nf=res.nf)
         res.J, res.grad_rows = J, rows
         res.mono_violations = monotonicity_violations(J, dirs, res.fail[rows])
         if res.mono_violations.any():
@@ -495,15 +548,22 @@ class SPSRBDO:
          inviável e muito pior que o previsto.
     Amostra base U fixa (números aleatórios comuns): mudar d translada/escala a amostra
     inteira, sem reamostrar.
+    Estimador do gradiente: k, side e estimator como em crossing_gradient (padrão:
+    k-ésimo cruzamento, k automático, dois lados; estimator='ls' = mínimos quadrados).
+    n_grad: limita o modelo aos n_grad pontos de menor |g|; as falhas fora deles continuam
+    contadas na Pf do modelo.
     """
 
     def __init__(self, f: Callable, rvs, constraints, bounds, N: int = 100_000, seed=0,
                  grad_f: Optional[Callable] = None, k="auto", side: str = "both",
                  inner: str = "linear", h: float = 1e-6, n_grad: Optional[int] = None,
                  cross_frac: Optional[float] = 0.5, fail_cap: Optional[float] = 20.0,
-                 verbose: bool = True):
+                 estimator: str = "kth", verbose: bool = True):
         if inner not in ("linear", "exact"):
             raise ValueError("inner deve ser 'linear' ou 'exact'")
+        if estimator not in ("kth", "ls"):
+            raise ValueError("estimator deve ser 'kth' ou 'ls'")
+        self.estimator = estimator
         self.f, self._gf = f, grad_f
         self.rvs, self.cons = list(rvs), list(constraints)
         b = np.asarray(bounds, dtype=float)
@@ -585,10 +645,15 @@ class SPSRBDO:
 
     # ---- modelo de camadas fixas ------------------------------------------------------
     def _model(self, Delta, E, d_c):
+        """(nf, dPf/dd) de cada restrição no modelo de camadas fixas, em d_c + Delta.
+
+        E_i = (idx, G, J, nf_fora): nf_fora = falhas do SPS que ficaram fora de idx
+        (só quando n_grad limita as linhas); elas continuam contadas como falhas.
+        """
         out = []
-        for i, (idx, G, J) in enumerate(E):
+        for i, (idx, G, J, nf_off) in enumerate(E):
             if idx.size == 0:
-                out.append((0, np.zeros(d_c.size)))
+                out.append((nf_off, np.zeros(d_c.size)))
                 continue
             if self.inner == "linear" or not np.any(Delta):
                 Gd, Jd = G + J @ Delta, J
@@ -596,8 +661,8 @@ class SPSRBDO:
                 d = d_c + Delta
                 Gd = self.g(i, idx, d)
                 Jd = self.jacobian(i, idx, Gd, d)
-            nf = int(np.count_nonzero(Gd <= 0.0))
-            gp, _ = crossing_gradient(Gd, Jd, self.N, self.k, self.side)
+            nf = nf_off + int(np.count_nonzero(Gd <= 0.0))
+            gp, _ = crossing_gradient(Gd, Jd, self.N, self.k, self.side, self.estimator, nf=nf)
             out.append((nf, gp))
         return out
 
@@ -605,7 +670,7 @@ class SPSRBDO:
         """Modelo válido: em cada restrição cruzaram no máximo cross_frac dos pontos seguros de E."""
         if self.cross_frac is None:
             return True
-        for idx, G, J in E:
+        for idx, G, J, _ in E:
             safe = G > 0.0
             ns = int(safe.sum())
             if ns == 0:
@@ -728,9 +793,10 @@ class SPSRBDO:
                     rows = np.argsort(np.abs(r.g), kind="stable")[: self.n_grad]
                 idx, G = r.idx[rows], r.g[rows]
                 J = self.jacobian(i, idx, G, d)
-                E.append((idx, G, J))
+                E.append((idx, G, J, r.nf - int(np.count_nonzero(r.fail[rows]))))
                 mono.append(self._mono_check(r, rows, J))
-            grad_pf = np.array([crossing_gradient(G, J, self.N, self.k, self.side)[0] for _, G, J in E])
+            grad_pf = np.array([crossing_gradient(G, J, self.N, self.k, self.side, self.estimator,
+                                                  nf=r.nf)[0] for (_, G, J, _), r in zip(E, rel)])
             rec.update(calls=int(self.calls.sum()), mono=mono)
             hist.append(rec)
             acc = dict(d=d.copy(), rel=rel, grad_pf=grad_pf)

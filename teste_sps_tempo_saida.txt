@@ -1,12 +1,18 @@
 1) Pf acumulada em d = (0,2; 0,238): SPS por instante x MC bruto na mesma amostra
         N   nf SPS    nf MC  igual         Pf  chamadas SPS  chamadas MC  redução   tempo
-   100000     6792     6792   True  6.792e-02         72289     12000000     166x  124.8s
-   300000    20132    20132   True  6.711e-02        126150     36000000     285x  484.9s
+   100000     6792     6792   True  6.792e-02         72289     12000000     166x  114.0s
+   300000    20132    20132   True  6.711e-02        126150     36000000     285x  444.7s
    falhas novas por ano (N = 3e5): [102, 177, 330, 543, 908, 1368, 2158, 3337, 4700, 6509]
 
-2) dPf/d(b0, h0), só pontos seguros avaliados (k auto), 5 sementes, N = 1e5
-   dPf/db0: SPS   -4.010 ± 1.333 (CoV 0.33)   |   MC dif. central (N = 1e6, h = 0.004):   -4.609
-   dPf/dh0: SPS   -6.727 ± 2.245 (CoV 0.33)   |   MC dif. central (N = 1e6, h = 0.003):   -7.775
+2) dPf/d(b0, h0), só pontos seguros avaliados, 5 sementes, N = 1e5
+   dPf/db0   MC dif. central (N = 1e6, h = 0.004):   -4.609
+          k-ésimo, k auto:   -4.632 ± 0.761  (CoV 0.16;  média/ref = 1.005)
+           k-ésimo, k = 8:   -4.010 ± 1.333  (CoV 0.33;  média/ref = 0.870)
+                MQ, k = 5:   -4.186 ± 3.095  (CoV 0.74;  média/ref = 0.908)
+   dPf/dh0   MC dif. central (N = 1e6, h = 0.003):   -7.775
+          k-ésimo, k auto:   -7.756 ± 1.242  (CoV 0.16;  média/ref = 0.998)
+           k-ésimo, k = 8:   -6.727 ± 2.245  (CoV 0.33;  média/ref = 0.865)
+                MQ, k = 5:   -7.013 ± 5.176  (CoV 0.74;  média/ref = 0.902)
    chamadas extras para o gradiente: 12000 (2 por ponto seguro, ≤ 50 por instante)
 
-tempo total: 1221 s
+tempo total: 1118 s

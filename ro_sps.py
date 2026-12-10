@@ -6,9 +6,11 @@ min_d  f(d) = C0(d) + Σ_i C_i(d)·Pf_i(d),   lb <= d <= ub
 Ciclo (amostra base U fixa, números aleatórios comuns):
   1. SPS no projeto atual d_c para cada modo de falha i -> Pf_i e pontos avaliados.
      Com Pf alta, só num prefixo U[:n] da amostra (até ~nf_target falhas).
-  2. dPf_i/dd pelo cruzamento (sps_rbdo.crossing_gradient), com dg/dd por diferenças
-     finitas nos n_grad pontos avaliados mais próximos de g = 0. d pode entrar em g
-     diretamente ou pelas médias das variáveis aleatórias.
+     Os prefixos são encaixados e g é guardada por amostra: um ponto avaliado num
+     prefixo menor não é reavaliado (nem contado de novo) no prefixo maior.
+  2. dPf_i/dd pelo cruzamento (sps_rbdo.crossing_gradient, estimator='kth' ou 'ls'),
+     com dg/dd por diferenças finitas nos n_grad pontos avaliados mais próximos de
+     g = 0. d pode entrar em g diretamente ou pelas médias das variáveis aleatórias.
   3. Modelo local:  f̃(Δ) = C0(d_c+Δ) + Σ C_i(d_c+Δ)·Φ(-(β_i + ∇β_i·Δ)),  β_i = -Φ⁻¹(Pf_i),
      minimizado em |Δ_m| <= R_m com limites de caixa (L-BFGS-B).
   4. SPS no projeto candidato; aceita se f caiu; R ajustada pela razão
@@ -16,14 +18,14 @@ Ciclo (amostra base U fixa, números aleatórios comuns):
 """
 from __future__ import annotations
 
-import time
+import warnings
 from dataclasses import dataclass
 from typing import Callable, Sequence
 
 import numpy as np
 from scipy import optimize, special
 
-from sps_rbdo import SPSRBDO, Constraint, crossing_gradient, beta_from_pf, _phi
+from sps_rbdo import SPSRBDO, Constraint, crossing_gradient, beta_from_pf, _phi, sps_core
 
 
 @dataclass
@@ -49,13 +51,15 @@ class ROResult:
 class SPSRO(SPSRBDO):
     def __init__(self, C0: Callable, costs: Sequence[Callable], rvs, modes: Sequence[Callable], bounds,
                  N: int = 100_000, seed=0, roles="auto", n_grad: int = 200, k="auto", h: float = 1e-6,
-                 nf_target: int | None = 200, n0: int = 2_000, verbose: bool = False):
+                 nf_target: int | None = 200, n0: int = 2_000, estimator: str = "kth",
+                 side: str = "both", verbose: bool = False):
         cons = [Constraint(g, beta_t=3.0, roles=roles if isinstance(roles, str) else roles[i])
                 for i, g in enumerate(modes)]
-        super().__init__(C0, rvs, cons, bounds, N=N, seed=seed, k=k, side="both", h=h,
-                         n_grad=n_grad, fail_cap=None, verbose=False)
+        super().__init__(C0, rvs, cons, bounds, N=N, seed=seed, k=k, side=side, h=h,
+                         n_grad=n_grad, fail_cap=None, estimator=estimator, verbose=False)
         self.C0, self.costs, self.verb = C0, list(costs), verbose
         self.nf_target, self.n0 = nf_target, n0
+        self.mono_flags = []                          # (projeto d, modo, nº de violações)
 
     def reliability_prefix(self, i, d):
         """SPS nos prefixos U[:n], n = n0, 4·n0, ... até N; para quando nf >= nf_target.
@@ -63,11 +67,18 @@ class SPSRO(SPSRBDO):
         Com Pf alta (início da otimização) basta um prefixo pequeno; com Pf baixa usa-se
         a amostra toda. Os prefixos são encaixados: os números aleatórios continuam comuns.
         """
-        from sps_rbdo import sps_core
         roles = self.roles(i, d)
+        cache = np.full(self.N, np.nan)                       # g já avaliada neste projeto
+
+        def g_at(idx):
+            new = idx[np.isnan(cache[idx])]
+            if new.size:
+                cache[new] = self.g(i, new, d)
+            return cache[idx]
+
         n = self.N if self.nf_target is None else min(self.n0, self.N)
         while True:
-            r = sps_core(self.U[:n], roles, lambda idx: self.g(i, idx, d))
+            r = sps_core(self.U[:n], roles, g_at)
             if n >= self.N or r.nf >= self.nf_target:
                 return r
             n = min(4 * n, self.N)
@@ -82,7 +93,10 @@ class SPSRO(SPSRBDO):
                 rows = np.argsort(np.abs(r.g), kind="stable")[: self.n_grad]
             if rows.size:
                 J = self.jacobian(i, r.idx[rows], r.g[rows], d)
-                g_i = crossing_gradient(r.g[rows], J, r.N, self.k, self.side)[0]
+                g_i = crossing_gradient(r.g[rows], J, r.N, self.k, self.side, self.estimator, nf=r.nf)[0]
+                nv = self._mono_check(r, rows, J)
+                if nv:
+                    self.mono_flags.append((np.array(d, float), i, nv))
             else:
                 g_i = np.zeros(d.size)
             pf.append(r.pf); nf.append(r.nf); gp.append(g_i); ns.append(r.N)
@@ -146,6 +160,9 @@ class SPSRO(SPSRBDO):
             if np.all(R <= tol_frac * span):
                 converged = True
                 break
+        if self.mono_flags:
+            warnings.warn(f"diagnóstico de monotonicidade: {len(self.mono_flags)} avaliação(ões) com pontos "
+                          f"seguros de dg/dx contrário ao papel assumido; o SPS pode subestimar a Pf.")
         return ROResult(d=ev["d"], f=ev["f"], pf=ev["pf"], nf=ev["nf"], grad_pf=ev["gp"],
                         n_calls=self.calls.copy(), cycles=cyc, converged=converged, history=hist)
 

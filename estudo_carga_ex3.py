@@ -18,7 +18,7 @@ contra a Pf implícita no custo publicado no ótimo do artigo.
 import time
 
 import numpy as np
-from scipy import optimize, special
+from scipy import optimize
 
 MU_F, SD_F, LAM = 200.0, 60.0, 1.0 / 12.0          # kN, kN, anos
 KAPPA, LB, RHO, TF = 1e-3, 5.0, 78.5, 10.0

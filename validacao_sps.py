@@ -2,7 +2,8 @@
 validacao_sps.py — validação do sps_rbdo.py com exemplos da literatura
 =======================================================================
 1. Exatidão do SPS: nf_SPS = nf_MC na mesma amostra.
-2. Gradiente por cruzamento x analítico (R-S, beta = 3): fórmula original (k=1) x k automático.
+2. Gradiente por cruzamento x analítico (R-S, beta = 3): fórmula original (k=1), k-ésimo
+   evento (k automático = padrão) e mínimos quadrados nos 5 primeiros cruzamentos (MQ).
 3. RBDO R-S (livro-texto): ótimo analítico muR* = muS + beta_t·sqrt(sR² + sS²).
 4. RBDO benchmark clássico (2 VAs, 3 restrições, sigma = 0.3, beta_t = 3, d0 = (5, 5)):
    FORM (reproduzido aqui) x MC exato (N = 4e6) x SPS-RBDO (várias sementes).
@@ -19,7 +20,6 @@ from scipy import optimize, special
 from sps_rbdo import RandomVariable, Constraint, SPSRBDO, sps, crossing_gradient
 
 warnings.simplefilter("ignore", UserWarning)
-LINE = "=" * 78
 
 
 def beta_mc(gfun, d, sig, U):
@@ -98,20 +98,21 @@ def main():
     print("\n \n2) GRADIENTE dPf/dmu (R-S, beta = 3) x analítico\n")
     an = np.exp(-4.5) / np.sqrt(2 * np.pi) / sc
     print(f"analítico: dPf/dmuR = {-an:.5e},  dPf/dmuS = {an:.5e}")
-    ests = [("original: k=1 forward", 1, "forward"), ("k=1 both", 1, "both"),
-            ("k=10 both", 10, "both"), ("k=auto both (padrão)", "auto", "both")]
+    ests = [("original: k=1 forward", 1, "forward", "kth"), ("k=1 both", 1, "both", "kth"),
+            ("MQ k=5 safe (entrando)", 5, "safe", "ls"), ("MQ k=5 both", 5, "both", "ls"),
+            ("k=10 both", 10, "both", "kth"), ("k=auto both (padrão)", "auto", "both", "kth")]
     for N in (10 ** 4, 10 ** 5):
         res = {e[0]: [] for e in ests}
         for s in range(300):
             r = sps(lambda X: X[:, 0] - X[:, 1], N, [(st.norm(muR, sR), "capacity"), (st.norm(muS, sS), "load")],
                     seed=1000 + s)
             G = r.g[r.grad_rows]
-            for nm, k, side in ests:
-                gr, _ = crossing_gradient(G, r.J, N, k=k, side=side)
+            for nm, k, side, est in ests:
+                gr, _ = crossing_gradient(G, r.J, N, k=k, side=side, estimator=est)
                 res[nm].append(gr[1] / an)                         # dPf/dmuS (razão estimado/exato)
         print(f"\nN = {N} (nf médio ≈ {N * special.ndtr(-3):.0f});  razão estimado/exato de dPf/dmuS")
         print(f"{'estimador':>24} {'média':>8} {'mediana':>8} {'CoV':>7} {'P5':>6} {'P95':>7}")
-        for nm, _, _ in ests:
+        for nm, *_ in ests:
             x = np.array(res[nm])
             print(f"{nm:>24} {x.mean():8.3f} {np.median(x):8.3f} {x.std() / x.mean():7.3f} "
                   f"{np.percentile(x, 5):6.2f} {np.percentile(x, 95):7.2f}")
@@ -175,16 +176,17 @@ def main():
     line("SPS-RBDO N=1e6", rr.d, f"{int(rr.n_calls.sum())} ({rr.cycles} ciclos)")
 
     print("\nVariações (10 sementes, N = 1e5):")
-    print(f"{'configuração':>34} {'f* médio':>9} {'dp':>7} {'convergiu':>10} {'ciclos':>7} {'chamadas':>9}")
+    print(f"{'configuração':>40} {'f* médio':>9} {'dp':>7} {'convergiu':>10} {'ciclos':>7} {'chamadas':>9}")
     for nm, kw in (("k auto, both, inner linear", {}),
                    ("original k=1 forward", dict(k=1, side="forward")),
+                   ("MQ k=5, entrando (side='safe')", dict(k=5, side="safe", estimator="ls")),
                    ("k auto, inner exact", dict(inner="exact")),
                    ("sem limite de validade (cross_frac=None)", dict(cross_frac=None))):
         fs, cv, cy, ca = [], 0, [], []
         for seed in range(10):
             rr = make_bench(0.3, 3.0, 100_000, seed, **kw).run([5.0, 5.0])
             fs.append(rr.f); cv += rr.converged; cy.append(rr.cycles); ca.append(rr.n_calls.sum())
-        print(f"{nm:>34} {np.mean(fs):9.4f} {np.std(fs):7.4f} {cv:>7}/10 {np.mean(cy):7.1f} {np.mean(ca):9.0f}")
+        print(f"{nm:>40} {np.mean(fs):9.4f} {np.std(fs):7.4f} {cv:>7}/10 {np.mean(cy):7.1f} {np.mean(ca):9.0f}")
 
     print("\n4b) Só g1 (uma restrição ativa: ótimo em fronteira curva, não em vértice)")
     U1 = np.random.default_rng(5).standard_normal((2_000_000, 2))
@@ -202,7 +204,7 @@ def main():
               f"{int(rr.n_calls.sum())} chamadas ({rr.cycles} ciclos, convergiu = {rr.converged})")
 
     # ---------------------------------------------------------------------------------
-    print("\n" + LINE + "\n5) LIMITE: variante sigma = 0.6, beta_t = 2 (Yi et al. 2008), ótimo FORM (3.609, 3.659)\n" + LINE)
+    print("\n \n5) LIMITE: variante sigma = 0.6, beta_t = 2 (Yi et al. 2008), ótimo FORM (3.609, 3.659)\n")
     d6 = (3.609, 3.659)
     for N in (10 ** 5, 10 ** 6):
         r = sps(G2, N, [(st.norm(d6[0], 0.6), "load"), (st.norm(d6[1], 0.6), "capacity")], seed=2)

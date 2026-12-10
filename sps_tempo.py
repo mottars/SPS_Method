@@ -16,7 +16,7 @@ avaliado (crossing_gradient com side='safe').
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, Optional
 
 import numpy as np
@@ -79,12 +79,15 @@ def sps_time(Zs, roles_s, P, role_p, g_at: Callable, remove_failed: bool = True)
                          n_calls=int(calls.sum()), calls_per_step=calls)
 
 
-def time_gradient(res: SPSTimeResult, jac_at: Callable, k="auto", n_per_step: Optional[int] = 50):
+def time_gradient(res: SPSTimeResult, jac_at: Callable, k="auto", n_per_step: Optional[int] = 50,
+                  estimator: str = "kth"):
     """dPf/dd da Pf acumulada usando só pontos seguros avaliados.
 
     jac_at(idx_global, k, g) -> (m, nd) dg/dd nesses pontos no instante k.
     n_per_step: em cada instante, só os n_per_step pontos seguros de menor g (None = todos).
     Para cada amostra segura, usa o instante em que |t| = |g/g'| é menor (por variável).
+    k = 'auto' usa o nº TOTAL de falhas acumuladas (res.nf), não o dos pontos passados
+    ao estimador (que são todos seguros).
     """
     rows_idx, rows_g, rows_J = [], [], []
     calls = 0
@@ -110,6 +113,7 @@ def time_gradient(res: SPSTimeResult, jac_at: Callable, k="auto", n_per_step: Op
         keep = np.ones(order.size, bool)
         keep[1:] = idx[order][1:] != idx[order][:-1]
         o = order[keep]
-        grad[q] = crossing_gradient(G[o], J[o, q:q + 1], res.N, k=k, side="safe")[0][0]
+        grad[q] = crossing_gradient(G[o], J[o, q:q + 1], res.N, k=k, side="safe",
+                                    estimator=estimator, nf=res.nf)[0][0]
     res.grad, res.n_calls_grad = grad, calls
     return grad, calls
