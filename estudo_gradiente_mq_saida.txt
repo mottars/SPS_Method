@@ -1,0 +1,93 @@
+A) VIÉS E DISPERSÃO NUM PONTO FIXO — R - S, beta = 3; razão estimado/analítico de dPf/dmuS
+
+N = 1e+04 (nf médio ≈ 13), 300 amostras
+                         estimador   média  mediana    CoV     P5    P95
+            original: k=1, forward  14.961    1.497  7.989   0.35  16.86
+    MQ k=2, entrando, sem correção   1.947    1.288  1.439   0.43   5.13
+    MQ k=5, entrando, sem correção   1.323    1.128  0.495   0.60   2.64
+                  MQ k=2, entrando   1.014    0.670  1.439   0.22   2.67
+                  MQ k=3, entrando   1.080    0.827  0.946   0.34   2.44
+                  MQ k=5, entrando   1.089    0.929  0.495   0.49   2.17
+             k-ésimo k=5, entrando   1.093    0.946  0.468   0.53   2.17
+                MQ k=5, dois lados   1.037    0.870  0.637   0.39   2.12
+           k-ésimo k=5, dois lados   1.044    0.889  0.599   0.43   2.10
+   padrão: k-ésimo k auto, 2 lados   0.997    0.915  0.404   0.52   1.78
+
+N = 1e+05 (nf médio ≈ 135), 300 amostras
+                         estimador   média  mediana    CoV     P5    P95
+            original: k=1, forward  12.438    1.473  8.014   0.32  30.87
+    MQ k=2, entrando, sem correção   2.472    1.167  2.255   0.41   6.94
+    MQ k=5, entrando, sem correção   1.225    1.082  0.525   0.53   2.42
+                  MQ k=2, entrando   1.287    0.608  2.255   0.21   3.61
+                  MQ k=3, entrando   1.045    0.775  0.900   0.31   2.99
+                  MQ k=5, entrando   1.008    0.890  0.525   0.44   1.99
+             k-ésimo k=5, entrando   1.011    0.871  0.518   0.46   2.10
+                MQ k=5, dois lados   1.002    0.879  0.535   0.42   2.10
+           k-ésimo k=5, dois lados   0.988    0.876  0.523   0.44   1.97
+   padrão: k-ésimo k auto, 2 lados   0.986    0.949  0.229   0.68   1.41
+
+Poisson de taxa 1 (k primeiros eventos), fator de viés do MQ pela origem sem correção:
+   k=2: 1.920   k=3: 1.439   k=4: 1.288   k=5: 1.215   k=8: 1.123   k=10: 1.097   k=20: 1.046
+
+
+B) CONTINUIDADE NO MODELO DE CAMADAS FIXAS — muS -> muS + Δ (R - S, N = 1e5, uma amostra)
+
+pontos avaliados no SPS: 174 (47 seguros);  Δ de 0 a 0,0742;  nf: 127 -> 150 (23 pontos entram na falha);  grade de 3001 valores
+                         estimador   média  RMS(r-1)      máx  maior salto  variação total
+            original: k=1, forward  11.146   166.371  8082.83     8082.187        41262.51
+                  MQ k=2, entrando   0.860     1.245    18.92       12.885          105.32
+                  MQ k=3, entrando   0.858     0.966    12.15        8.519           42.88
+                  MQ k=5, entrando   0.862     0.726     5.69        1.924           18.52
+             k-ésimo k=5, entrando   0.867     0.736     5.39        1.888           15.68
+                MQ k=5, dois lados   0.933     0.672     4.40        0.059            9.58
+           k-ésimo k=5, dois lados   0.937     0.677     5.41        0.116           16.17
+   padrão: k-ésimo k auto, 2 lados   0.962     0.275     1.52        0.050            2.68
+r = estimado/analítico ao longo do caminho; salto = |r(Δ_j+1) - r(Δ_j)| na grade;
+variação total = soma dos saltos (gradiente suave ≈ |r(fim) - r(início)|).
+figura: estudo_gradiente_mq.png
+
+
+C) OTIMIZAÇÃO — 10 sementes por estimador, N = 1e5
+
+C1) RBDO R - S: min muR s.a. beta >= 3 (analítico muR* = 7,2426);  beta verdadeiro no ótimo
+                         estimador erro médio      dp máx |erro|  beta mín convergiu  ciclos  chamadas
+            original: k=1, forward    -0.0016  0.0323     0.0516     2.971     10/10     6.9      2059
+                  MQ k=2, entrando    -0.0017  0.0322     0.0518     2.971     10/10    10.8      3226
+                  MQ k=5, entrando    -0.0011  0.0325     0.0524     2.971     10/10     9.2      2411
+             k-ésimo k=5, entrando    -0.0015  0.0322     0.0506     2.971     10/10     8.3      2125
+                MQ k=5, dois lados    -0.0013  0.0324     0.0520     2.970     10/10     8.6      2272
+           k-ésimo k=5, dois lados    -0.0013  0.0326     0.0527     2.970     10/10     8.7      2232
+   padrão: k-ésimo k auto, 2 lados    -0.0014  0.0325     0.0524     2.970     10/10     8.3      2089
+
+C2) Benchmark, 3 restrições (MC exato: d* = (3,4541; 3,2765), f* = 6,7306);  beta por MC independente (4e6)
+                         estimador  f* médio      dp máx |f-fMC|  beta mín convergiu  ciclos  chamadas
+            original: k=1, forward    6.7293  0.0080      0.0132     2.963     10/10     8.7      8878
+                  MQ k=2, entrando    6.7289  0.0084      0.0134     2.962     10/10    10.7     12026
+                  MQ k=5, entrando    6.7295  0.0081      0.0134     2.964     10/10     6.5      7042
+             k-ésimo k=5, entrando    6.7290  0.0084      0.0136     2.964     10/10     6.8      7104
+                MQ k=5, dois lados    6.7295  0.0080      0.0135     2.963     10/10     7.6      7722
+           k-ésimo k=5, dois lados    6.7294  0.0081      0.0134     2.961     10/10     7.3      7606
+   padrão: k-ésimo k auto, 2 lados    6.7294  0.0081      0.0134     2.962     10/10     6.6      7161
+
+C3) Só g1 — ótimo em fronteira curva (MC exato: d* = (4,0485; 2,3802), f* = 6,4287)
+                         estimador  f* médio      dp  d1 médio   dp d1 convergiu  ciclos  chamadas
+            original: k=1, forward    6.4305  0.0118    4.0368  0.0837     10/10    21.1     13304
+                  MQ k=2, entrando    6.4288  0.0117    4.0310  0.0490     10/10    21.5     13428
+                  MQ k=5, entrando    6.4271  0.0109    4.0765  0.0399     10/10    16.5     10162
+             k-ésimo k=5, entrando    6.4279  0.0113    4.0523  0.0567     10/10    18.2     11255
+                MQ k=5, dois lados    6.4275  0.0105    4.0532  0.0506     10/10    16.6     10510
+           k-ésimo k=5, dois lados    6.4273  0.0113    4.0477  0.0533     10/10    21.9     13235
+   padrão: k-ésimo k auto, 2 lados    6.4276  0.0102    4.0869  0.0331     10/10    18.9     11236
+
+C4) Otimização de risco — Carlon et al. (2022), exemplo 2;  f em amostra independente (4e6)
+    referência MC (N = 2e6, Nelder-Mead): d* = (1,9332; 12,9986), f = 26.0353
+                         estimador erro médio  máx erro  b* médio  h* médio convergiu  ciclos  chamadas
+            original: k=1, forward     +1.53%   +12.56%    1.9528   12.8858     10/10    12.4     28378
+                  MQ k=2, entrando     +9.04%   +44.84%    2.2433   11.9157     10/10    11.7     27032
+                  MQ k=5, entrando     +0.10%    +0.40%    1.9332   12.9411     10/10    10.0     24270
+             k-ésimo k=5, entrando     +0.07%    +0.52%    1.9316   12.9990     10/10     9.8     23360
+                MQ k=5, dois lados     +0.22%    +0.59%    1.9362   12.8916     10/10     9.8     24556
+           k-ésimo k=5, dois lados     +1.00%    +9.00%    1.9757   12.7311     10/10    10.1     24942
+   padrão: k-ésimo k auto, 2 lados     +0.01%    +0.08%    1.9370   12.9597     10/10     9.0     20847
+
+tempo total: 542 s

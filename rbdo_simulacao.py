@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import numpy as np
-from scipy import optimize, special
+from scipy import optimize
 
 from sps_rbdo import RandomVariable, Constraint, beta_from_pf, _phi  # noqa: F401
 
@@ -177,7 +177,7 @@ class SimRBDO:
                 fin = np.isfinite(pred) & np.isfinite(s)
                 scale = 1.0 if self.method == "score" else max(1e-12, np.max(np.abs(prev["s"][np.isfinite(prev["s"])]), initial=1.0))
                 err = float(np.max(np.abs(s[fin] - pred[fin]), initial=0.0)) / scale
-                big = 0.5 if self.method == "score" else 0.5
+                big = 0.5                                        # erro de previsão grande
                 rejected = bool(err > big and not feas and Rv.max() > R_min)
                 if rejected:
                     Rv = np.maximum(0.25 * Rv, R_min)
