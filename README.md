@@ -46,7 +46,7 @@ e **Pf acumulada no tempo** (SPS por instante).
 | `estudo_gradiente_mq.py` / `_saida.txt` / `.png` | estimadores do gradiente: ponto mais próximo x mínimos quadrados x k-ésimo, na otimização |
 | `rbdo_simulacao.py` | RBDO por simulação com amostra fixa: SAA + função escore e buffered failure probability |
 | `comparacao_rbdo.py` / `comparacao_saida.txt` | comparação dos três métodos com mesmo N e mesma amostra |
-| `main_concreto_armado.py` / `concreto_saida.txt` | caso prático de concreto armado (NBR 6118): viga e pilar, ELU, ELS e sistemas em série; SPS x MC x FORM |
+| `main_concreto_armado.py` / `concreto_saida.txt` / `concreto_saida_ref1e7.txt` | caso prático de concreto armado (NBR 6118): viga e pilar, ELU, ELS e sistemas em série; SPS x MC x FORM (MC de referência de 10⁶ e de 10⁷) |
 | `ro_sps.py` | otimização de risco (RO) com SPS: min C0 + Σ Ci·Pf,i com região de confiança |
 | `validacao_ro_carlon.py` / `validacao_ro_carlon_saida.txt` | exemplos 2 e 3 de Carlon et al. (2022, RESS 223:108512) |
 | `estudo_carga_ex3.py` / `estudo_carga_ex3_saida.txt` | exemplo 3 com a carga como processo x VA média x VA original x VA máximo |
@@ -137,7 +137,7 @@ modelo da flecha e da fissuração) foram adotadas.
 
 Variáveis que Santiago, Kroetz e Beck (2019) modelam como normais (fc, fy, G e erros de modelo da resistência) usam
 aqui a lognormal com a mesma média e o mesmo CoV, para não haver valores negativos. MC de referência: amostra
-independente com N = 10⁶ (ELU) e 10⁵ (ELS), o padrão atual; para tabelas de artigo, use 10⁷. SPS: N = 10⁶ (ELU) e
+independente com N = 10⁶ (ELU) e 10⁵ (ELS), o padrão atual; para tabelas de artigo, use 10⁷ (10⁶ no ELS), cuja saída está em `concreto_saida_ref1e7.txt`. SPS: N = 10⁶ (ELU) e
 10⁵ (ELS); nf MC* é o MC bruto na mesma amostra da SPS. A diferença entre β SPS e β MC é o erro amostral (no pilar,
 36 falhas, CoV de 17% na Pf). FORM do sistema: 1 − Φm(β; ρ), ρij = αi·αj.
 
@@ -147,7 +147,7 @@ independente com N = 10⁶ (ELU) e 10⁵ (ELS), o padrão atual; para tabelas de
   mesma amostra. O resultado é o do MC, sem a aproximação pela normal multivariada do FORM.
 - **Pilar não monotônico.** Abaixo do ponto de balanceamento a força normal aumenta o momento resistente (carga
   permanente favorável, a razão da combinação com γg = 1,0 da NBR 6118); acima dele, diminui. No MC de referência,
-  90% das falhas estão no ramo em que P é favorável e 10% no outro (com variáveis normais e N = 10⁷: 76% e 24%). Com h(P) = θRp·MR(P) − θE·e·P unimodal e
+  90% das falhas estão no ramo em que P é favorável e 10% no outro (com N = 10⁷: 86% e 14%; com variáveis normais e N = 10⁷: 76% e 24%). Com h(P) = θRp·MR(P) − θE·e·P unimodal e
   P* = argmax h, `g = min(g↑, g↓)`, com `g↑ = h(min(P, P*)) − θE·W·Mwk` (P favorável) e
   `g↓ = h(max(P, P*)) − θE·W·Mwk` (P desfavorável). Cada envoltória é monotônica, e a falha é um sistema em série de
   duas funções monotônicas, análogo às duas combinações da norma. A SPS de cada uma dá a igualdade ao MC por
@@ -160,7 +160,7 @@ independente com N = 10⁶ (ELU) e 10⁵ (ELS), o padrão atual; para tabelas de
   nenhuma falha foi perdida, porque a falha é governada pelo vento e nenhum ponto seguro dominou um ponto em falha;
   sem a decomposição, porém, não há garantia.
 - **FORM no pilar.** Com um único ponto de projeto, no ramo em que P é favorável, a Pf do FORM ficou 15% abaixo da
-  do MC (27% com variáveis normais e N = 10⁷), compatível com as falhas do outro ramo.
+  do MC (14% com N = 10⁷; 27% com variáveis normais e N = 10⁷), compatível com as falhas do outro ramo.
 
 ```bash
 python main_concreto_armado.py             # N = 1e6 e MC de referência 1e6 (cerca de 18 min)
